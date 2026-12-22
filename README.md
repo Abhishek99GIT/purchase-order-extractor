@@ -38,8 +38,8 @@ Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/), [Git fo
 and a [Gemini API key](https://aistudio.google.com/apikey).
 
 ```bat
-git clone https://github.com/Abhishek99GIT/po-extraction-tool.git
-cd po-extraction-tool
+git clone https://github.com/Abhishek99GIT/purchase-order-extractor.git
+cd purchase-order-extractor
 setup.bat
 ```
 
