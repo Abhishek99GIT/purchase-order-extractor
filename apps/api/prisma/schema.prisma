@@ -1,0 +1,107 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// DRAFT -> QUEUED -> PROCESSING -> NEEDS_REVIEW | FAILED | WAITING_QUOTA; NEEDS_REVIEW -> APPROVED.
+/// See src/modules/purchase-orders/po-status.ts for the allowed transitions.
+enum PoStatus {
+  DRAFT
+  QUEUED
+  PROCESSING
+  NEEDS_REVIEW
+  WAITING_QUOTA
+  FAILED
+  APPROVED
+}
+
+/// Why the last extraction attempt failed, in terms the UI can explain to a non-technical user.
+enum FailureKind {
+  QUOTA /// daily AI limit used up
+  UNREADABLE /// the AI could not read the photos into valid data
+  SERVICE /// the AI service refused the request (key, model, setup)
+  CONNECTION /// network or AI server trouble, retries used up
+}
+
+model PurchaseOrder {
+  id               String    @id @default(uuid()) @db.Uuid
+  status           PoStatus  @default(DRAFT)
+  /// Created by the bulk import script: kept even if never approved (UI-created ones are cleaned up).
+  imported         Boolean   @default(false)
+  failureKind      FailureKind?
+  label            String?
+  poNumber         String?
+  orderDate        DateTime? @db.Date
+  year             Int?
+  currency         String?
+  buyerName        String?
+  vendorName       String?
+  subTotal         Decimal?  @db.Decimal(18, 4)
+  headerAmount     Decimal?  @db.Decimal(18, 4)
+  needsReview      Boolean   @default(false)
+  reviewReasons    String[]
+  handwrittenNotes String[]
+  rawExtraction    Json?
+  model            String?
+  lastError        String?
+  attempts         Int       @default(0)
+  /// Worker picks QUEUED/WAITING_QUOTA rows only once this time has passed (backoff, quota reset).
+  nextAttemptAt    DateTime?
+  extractedAt      DateTime?
+  approvedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  pages     Page[]
+  lineItems LineItem[]
+
+  @@index([poNumber])
+  @@index([year])
+  @@index([status, nextAttemptAt])
+  @@index([status, updatedAt])
+}
+
+model Page {
+  id           String        @id @default(uuid()) @db.Uuid
+  poId         String        @db.Uuid
+  po           PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  pageIndex    Int
+  /// Relative storage key of the processed image, e.g. pages/ab/<uuid>.jpg
+  fileKey      String
+  /// Relative storage key of the original upload.
+  originalKey  String
+  originalName String
+  sha256       String
+  mime         String
+  width        Int
+  height       Int
+  sizeBytes    Int
+  sharpness    Int
+  createdAt    DateTime      @default(now())
+
+  @@unique([poId, pageIndex])
+  @@index([sha256])
+}
+
+model LineItem {
+  id          String        @id @default(uuid()) @db.Uuid
+  poId        String        @db.Uuid
+  po          PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  position    Int
+  lineNo      String?
+  partNumber  String?
+  description String?
+  quantity    Decimal?      @db.Decimal(18, 4)
+  unit        String?
+  unitPrice   Decimal?      @db.Decimal(18, 4)
+  lineTotal   Decimal?      @db.Decimal(18, 4)
+  flags       String[]
+
+  @@index([poId, position])
+}

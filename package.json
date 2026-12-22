@@ -1,0 +1,25 @@
+{
+  "name": "po-extraction",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:up": "docker compose --env-file .env up -d db",
+    "api": "npm run build -w @po/api && npm run start -w @po/api",
+    "web": "npm run prod -w @po/web",
+    "web:dev": "npm run dev -w @po/web",
+    "import": "npm run import -w @po/api --",
+    "lint": "npm run lint -w @po/web"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "prisma@7.10.1": true,
+    "esbuild@0.28.2": true
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
