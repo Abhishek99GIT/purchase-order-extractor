@@ -5,7 +5,7 @@ import { Providers } from "@/components/providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PO Extraction",
+  title: "Corporate Needs",
   description: "Extract, review and export purchase orders",
 };
 

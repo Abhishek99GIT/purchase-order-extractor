@@ -26,7 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               href="/"
               sx={{ color: "inherit", textDecoration: "none", flexGrow: 1 }}
             >
-              PO Extraction
+              Corporate Needs
             </Typography>
             <Button component={GuardedLink} href="/pos/new" color="inherit" variant="outlined" startIcon={<AddIcon />}>
               New PO
