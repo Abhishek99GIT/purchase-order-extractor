@@ -49,4 +49,5 @@ TypeScript **5.9.3 everywhere** (TS 7 has no JS API: typescript-eslint breaks; r
 ## Findings
 - gemini-3.5-flash-lite (dev default) filled in a faded sub-total ("?1,000.00" printed) as 20000.00; gemini-helium flagged it. Compare both on the real sample set before the 500.
 - Daily-vs-per-minute 429 mapping in `gemini.provider.ts` is unverified against a real quota error. A 404 (bad model) maps to permanent FAILED (verified).
+- Phone upload: `page-uploader.tsx` shows "Take photo" (`capture="environment"`, one per tap) + "Choose from gallery" on touch screens (`pointer: coarse`), "Choose photos" + drop on computers. `accept="image/*"` so phones show all photos. HEIC can't be decoded (sharp prebuilt has AVIF only, no HEVC): the API returns a plain message. Real-phone camera behaviour verified only in emulation.
 - Blur warning threshold (`LOW_SHARPNESS` = 60) is a guess; tune on real photos.

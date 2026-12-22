@@ -1,35 +1,47 @@
 "use client";
 
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import ErrorIcon from "@mui/icons-material/Error";
+import PhotoCameraIcon from "@mui/icons-material/PhotoCamera";
+import PhotoLibraryIcon from "@mui/icons-material/PhotoLibrary";
 import ReplayIcon from "@mui/icons-material/Replay";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import IconButton from "@mui/material/IconButton";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
+import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import { useRef, useState, type DragEvent } from "react";
 import { useUploadPage } from "@/hooks/use-purchase-orders";
 import { localId } from "@/lib/local-id";
 
 type Item = { key: string; file: File; state: "pending" | "uploading" | "done" | "warning" | "error"; message?: string };
 
-const ACCEPT = "image/jpeg,image/png,image/webp,image/tiff";
+/**
+ * "image/*" (not a list of types): phones then show every photo in the gallery and allow the camera.
+ * The API checks the real file content and rejects formats it can't read, with a message.
+ */
+const ACCEPT = "image/*";
 
 /**
- * Drop zone + per-file upload list. Files upload one at a time, in the order chosen,
+ * Page photo upload: "Take photo" (phone camera, one page per tap), "Choose photos" (gallery or files,
+ * several at once) and drag and drop on a computer. Files upload one at a time, in the order chosen,
  * so page order is preserved; a failed file can be retried without touching the others.
  */
 export function PageUploader({ poId, disabled, onUploaded }: { poId: string; disabled?: boolean; onUploaded?: () => void }) {
   const upload = useUploadPage(poId);
   const [items, setItems] = useState<Item[]>([]);
   const [dragOver, setDragOver] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
+  const gallery = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  // Phones and tablets (touch screen): show the camera button. Computers: show the drop hint instead.
+  const touch = useMediaQuery("(pointer: coarse)");
   // Every batch is appended to one promise chain, so uploads never overlap and keep their order.
   const chain = useRef<Promise<void>>(Promise.resolve());
 
@@ -57,7 +69,7 @@ export function PageUploader({ poId, disabled, onUploaded }: { poId: string; dis
 
   function addFiles(files: FileList | File[]) {
     const list = Array.from(files)
-      .filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|tiff?)$/i.test(f.name))
+      .filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|tiff?|hei[cf])$/i.test(f.name))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (!list.length) return;
     const queued: Item[] = list.map((file) => ({ key: localId(`${file.name}-${file.size}`), file, state: "pending" }));
@@ -71,6 +83,8 @@ export function PageUploader({ poId, disabled, onUploaded }: { poId: string; dis
     if (!disabled) addFiles(e.dataTransfer.files);
   }
 
+  const pageCount = items.filter((it) => it.state !== "error").length;
+
   return (
     <Box>
       <Box
@@ -80,28 +94,62 @@ export function PageUploader({ poId, disabled, onUploaded }: { poId: string; dis
         }}
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
-        onClick={() => !disabled && input.current?.click()}
         sx={{
           border: "2px dashed",
           borderColor: dragOver ? "primary.main" : "divider",
           bgcolor: dragOver ? "action.hover" : "background.paper",
           borderRadius: 2,
-          p: 3,
+          p: { xs: 2, sm: 3 },
           textAlign: "center",
-          cursor: disabled ? "not-allowed" : "pointer",
           opacity: disabled ? 0.5 : 1,
         }}
       >
-        <CloudUploadIcon color="primary" sx={{ fontSize: 40 }} />
-        <Typography>Drop page photos here, or click to choose</Typography>
-        <Typography variant="body2" color="text.secondary">
-          JPEG, PNG or WebP. All pages of ONE purchase order, in any order.
+        <Typography sx={{ mb: 2 }}>
+          {touch ? "Take a photo of each page of ONE purchase order." : "Add photos of every page of ONE purchase order."}
         </Typography>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "center" }}>
+          {touch && (
+            <Button
+              variant="contained"
+              size="large"
+              startIcon={<PhotoCameraIcon />}
+              disabled={disabled}
+              onClick={() => camera.current?.click()}
+            >
+              {pageCount > 0 ? "Take next photo" : "Take photo"}
+            </Button>
+          )}
+          <Button
+            variant={touch ? "outlined" : "contained"}
+            size="large"
+            startIcon={<PhotoLibraryIcon />}
+            disabled={disabled}
+            onClick={() => gallery.current?.click()}
+          >
+            {touch ? "Choose from gallery" : "Choose photos"}
+          </Button>
+        </Stack>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+          {touch ? "Pages can be in any order." : "Or drop photos here. Pages can be in any order."}
+        </Typography>
+        {/* Gallery / file chooser: several photos at once. */}
         <input
-          ref={input}
+          ref={gallery}
           type="file"
           accept={ACCEPT}
           multiple
+          hidden
+          onChange={(e) => {
+            if (e.target.files) addFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        {/* Camera: capture opens the back camera directly on phones; one photo per tap. */}
+        <input
+          ref={camera}
+          type="file"
+          accept={ACCEPT}
+          capture="environment"
           hidden
           onChange={(e) => {
             if (e.target.files) addFiles(e.target.files);

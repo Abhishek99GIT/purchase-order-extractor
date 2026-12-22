@@ -22,6 +22,10 @@ export interface IncomingFile {
 /** Below this sharpness score a page is flagged as possibly unreadable. Rough; tune on real photos. */
 export const LOW_SHARPNESS = 60;
 
+const HEIC_MESSAGE =
+  "This photo is in HEIC format, which the app can't read. In the phone's camera settings turn off " +
+  '"High efficiency pictures" (so photos are saved as JPEG) and take it again.';
+
 const FORMATS: Record<string, { ext: string; mime: string }> = {
   jpeg: { ext: "jpg", mime: "image/jpeg" },
   png: { ext: "png", mime: "image/png" },
@@ -72,7 +76,11 @@ export class PagesService {
           warnings.push({ file: name, message: `Same image already uploaded in ${where}` });
         }
 
-        const processed = await processPageImage(file.buffer);
+        const processed = await processPageImage(file.buffer).catch((err: unknown) => {
+          // sharp's prebuilt libvips reads the HEIF container but has no HEVC decoder, so phone HEIC photos fail here.
+          if (format.ext === "heic") throw new UnsupportedMediaTypeException(HEIC_MESSAGE);
+          throw err;
+        });
         if (processed.sharpness < LOW_SHARPNESS) {
           warnings.push({ file: name, message: "Photo looks blurry; it may not be readable. Consider retaking it." });
         }
