@@ -9,6 +9,7 @@ import Typography from "@mui/material/Typography";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useCreatePo } from "@/hooks/use-purchase-orders";
+import { friendlyError } from "@/lib/api/errors";
 
 /** Step 1: create the PO (optionally with a label), then continue on its page to add photos. */
 export function NewPoView() {
@@ -38,7 +39,7 @@ export function NewPoView() {
             onChange={(e) => setLabel(e.target.value)}
             autoFocus
           />
-          {create.isError && <Alert severity="error">{create.error.message}</Alert>}
+          {create.isError && <Alert severity="error">{friendlyError(create.error)}</Alert>}
           <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
             <Button type="submit" variant="contained" loading={create.isPending}>
               Continue

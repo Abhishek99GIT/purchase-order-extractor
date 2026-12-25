@@ -22,6 +22,9 @@ export interface IncomingFile {
 /** Below this sharpness score a page is flagged as possibly unreadable. Rough; tune on real photos. */
 export const LOW_SHARPNESS = 60;
 
+/** Thumbnail width: sharp on phone screens at the sizes the lists use (36-72 CSS px wide). */
+const THUMB_WIDTH = 240;
+
 const HEIC_MESSAGE =
   "This photo is in HEIC format, which the app can't read. In the phone's camera settings turn off " +
   '"High efficiency pictures" (so photos are saved as JPEG) and take it again.';
@@ -150,13 +153,22 @@ export class PagesService {
     await Promise.all([this.storage.delete(page.fileKey), this.storage.delete(page.originalKey)]);
   }
 
-  async openImage(pageId: string, variant: "page" | "original"): Promise<{ stream: Readable; mime: string; name: string }> {
+  /**
+   * "thumb" is a small JPEG made on the fly from the processed page (lists and page strips show
+   * dozens of these; the full page is ~2000 px). Browsers cache every variant forever (immutable),
+   * since a page's image never changes, so each thumbnail is resized once per device.
+   */
+  async openImage(
+    pageId: string,
+    variant: "page" | "original" | "thumb",
+  ): Promise<{ stream: Readable; mime: string; name: string }> {
     const page = await this.prisma.page.findUnique({ where: { id: pageId } });
     if (!page) throw new NotFoundException(`Page ${pageId} not found`);
     const key = variant === "original" ? page.originalKey : page.fileKey;
     try {
+      const file = await this.storage.stream(key);
       return {
-        stream: await this.storage.stream(key),
+        stream: variant === "thumb" ? file.pipe(sharp().resize({ width: THUMB_WIDTH, withoutEnlargement: true }).jpeg({ quality: 72 })) : file,
         mime: variant === "original" ? page.mime : "image/jpeg",
         name: page.originalName,
       };

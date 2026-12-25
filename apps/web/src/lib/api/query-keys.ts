@@ -10,4 +10,5 @@ export const queryKeys = {
     years: () => [...queryKeys.pos.all, "years"] as const,
   },
   status: ["status"] as const,
+  phoneLink: ["phone-link"] as const,
 };

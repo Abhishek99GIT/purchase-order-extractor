@@ -15,9 +15,11 @@ import Stack from "@mui/material/Stack";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PageUploader } from "@/components/pages/page-uploader";
 import { useDeletePage, useReorderPages } from "@/hooks/use-purchase-orders";
 import { pageImageUrl } from "@/lib/api/client";
+import { friendlyError } from "@/lib/api/errors";
 import type { PoStatus, PurchaseOrder } from "@/lib/api/types";
 
 /** Mirrors the API rule (PAGE_EDITABLE): pages change only when nothing is running and not approved. */
@@ -31,6 +33,7 @@ export function PageViewer({ po }: { po: PurchaseOrder }) {
   const [adding, setAdding] = useState(po.pages.length === 0);
   const reorder = useReorderPages(po.id);
   const remove = useDeletePage(po.id);
+  const [deleting, setDeleting] = useState<{ id: string; label: string } | null>(null);
 
   const selected = po.pages.find((p) => p.id === selectedId) ?? po.pages[0];
 
@@ -57,13 +60,13 @@ export function PageViewer({ po }: { po: PurchaseOrder }) {
 
       <Collapse in={editable && adding} unmountOnExit>
         <Box sx={{ mb: 2 }}>
-          <PageUploader poId={po.id} />
+          <PageUploader poId={po.id} pageCount={po.pages.length} />
         </Box>
       </Collapse>
 
       {(reorder.error ?? remove.error) && (
         <Alert severity="error" sx={{ mb: 1 }}>
-          {(reorder.error ?? remove.error)!.message}
+          {friendlyError(reorder.error ?? remove.error)}
         </Alert>
       )}
 
@@ -122,7 +125,12 @@ export function PageViewer({ po }: { po: PurchaseOrder }) {
                   }}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- streamed from our API */}
-                  <img src={pageImageUrl(p.id)} alt={`Page ${i + 1}`} style={{ width: 72, height: 96, objectFit: "cover", display: "block" }} />
+                  <img
+                    src={pageImageUrl(p.id, "thumb")}
+                    alt={`Page ${i + 1}`}
+                    loading="lazy"
+                    style={{ width: 72, height: 96, objectFit: "cover", display: "block" }}
+                  />
                 </Box>
                 <Stack direction="row" sx={{ alignItems: "center", justifyContent: "center" }}>
                   {editable && (
@@ -148,9 +156,7 @@ export function PageViewer({ po }: { po: PurchaseOrder }) {
                     color="error"
                     aria-label="delete page"
                     disabled={remove.isPending}
-                    onClick={() => {
-                      if (window.confirm(`Delete page ${i + 1} (${p.originalName})?`)) remove.mutate(p.id);
-                    }}
+                    onClick={() => setDeleting({ id: p.id, label: `page ${i + 1}` })}
                   >
                     <DeleteOutlineIcon fontSize="small" />
                   </IconButton>
@@ -162,6 +168,15 @@ export function PageViewer({ po }: { po: PurchaseOrder }) {
       ) : (
         !editable && <Typography color="text.secondary">No pages.</Typography>
       )}
+      <ConfirmDialog
+        open={deleting !== null}
+        title={`Delete ${deleting?.label ?? "this page"}?`}
+        message="The photo of this page is removed from the purchase order."
+        confirmLabel="Delete page"
+        danger
+        onConfirm={() => (deleting ? remove.mutateAsync(deleting.id) : undefined)}
+        onClose={() => setDeleting(null)}
+      />
     </Paper>
   );
 }

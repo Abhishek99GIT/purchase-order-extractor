@@ -20,6 +20,7 @@ import { useUpdatePo } from "@/hooks/use-purchase-orders";
 import type { LineItemInput, PurchaseOrder, UpdatePoInput } from "@/lib/api/types";
 import { amountsClose, lineProblem, parseAmount, sumAmounts, toPlain } from "@/lib/decimal";
 import { formatAmount } from "@/lib/format";
+import { friendlyError } from "@/lib/api/errors";
 import { localId } from "@/lib/local-id";
 
 type Row = LineItemInput & { rowId: string };
@@ -200,7 +201,7 @@ export function PoEditor({
             {alreadyApproved ? "Save & approve" : "Approve"}
           </Button>
         </Stack>
-        {save.isError && <Alert severity="error">{save.error.message}</Alert>}
+        {save.isError && <Alert severity="error">{friendlyError(save.error)}</Alert>}
         {alreadyApproved ? (
           <Alert severity="info" variant="outlined">
             To correct something, change it below and click Save &amp; approve.

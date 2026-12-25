@@ -5,8 +5,16 @@ name: po-extraction
 #   dev-start.bat / npm run db:up               -> only "db", for running API and web on this PC
 # Settings and the Gemini key come from .env next to this file (see .env.example).
 
+x-logging: &logging
+  # Keep app messages small: at most 3 files of 10 MB per service (logs.bat saves them).
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   db:
+    logging: *logging
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
@@ -26,6 +34,7 @@ services:
       retries: 10
 
   api:
+    logging: *logging
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -36,11 +45,16 @@ services:
       # These override .env, whose values are for running the API directly on this PC.
       DATABASE_URL: postgresql://${POSTGRES_USER:-po}:${POSTGRES_PASSWORD:-po_dev_password}@db:5432/${POSTGRES_DB:-po}?schema=public
       UPLOADS_DIR: /data/uploads
+      PHONE_LINK_FILE: /data/network/phone.json
+      # Plain text logs (no color codes), so the file logs.bat saves is readable.
+      NO_COLOR: "1"
       API_HOST: 0.0.0.0
       API_PORT: "4000"
     volumes:
       # Same folder as the non-Docker setup, so photos are kept across rebuilds and backed up by backup.bat.
       - ./data/uploads:/data/uploads
+      # Wi-Fi name and address written by phone-link.ps1, shown under "Open on phone".
+      - ./data/network:/data/network:ro
     depends_on:
       db:
         condition: service_healthy
@@ -55,6 +69,7 @@ services:
     stop_grace_period: 60s
 
   web:
+    logging: *logging
     build:
       context: .
       dockerfile: apps/web/Dockerfile

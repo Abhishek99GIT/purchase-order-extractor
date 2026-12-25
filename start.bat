@@ -24,13 +24,17 @@ if errorlevel 1 (
 rem A development session (dev.bat) uses the same ports: close it first.
 call "%~dp0dev-stop.bat" quiet
 
+rem Note the Wi-Fi name and address for "Open on phone" in the app.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0phone-link.ps1" -Quiet >nul 2>&1
+
 echo Starting the app (building it first if anything changed)...
 docker compose up -d --build --wait
 if errorlevel 1 (
-  echo The app did not start. See the messages above, or run: docker compose logs api web
+  echo The app did not start. See the messages above, or run logs.bat and send the file it saves
   exit /b 1
 )
 
 echo App is running: http://127.0.0.1:3000
+echo To open it on a phone, run phone-link.bat or click "Open on phone" in the app.
 start "" http://127.0.0.1:3000
 exit /b 0

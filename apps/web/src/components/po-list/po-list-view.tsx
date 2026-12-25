@@ -20,8 +20,9 @@ import type { ColDef, ICellRendererParams } from "ag-grid-community";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { DataGrid } from "@/components/grid/data-grid";
-import { usePoList, usePoYears } from "@/hooks/use-purchase-orders";
+import { usePoList, usePoYears, usePrefetchPo } from "@/hooks/use-purchase-orders";
 import { exportUrl, pageImageUrl } from "@/lib/api/client";
+import { friendlyError } from "@/lib/api/errors";
 import type { PurchaseOrderListItem } from "@/lib/api/types";
 import { formatAmount, formatDate } from "@/lib/format";
 import { useListFilters } from "./use-list-filters";
@@ -31,6 +32,7 @@ export function PoListView() {
   const { filters, setFilters } = useListFilters();
   const list = usePoList(filters);
   const years = usePoYears();
+  const prefetch = usePrefetchPo();
 
   // Search box: type freely, push to the URL after a short pause.
   const [search, setSearch] = useState(filters.q ?? "");
@@ -59,7 +61,7 @@ export function PoListView() {
           p.data?.pages[0] ? (
             // eslint-disable-next-line @next/next/no-img-element -- streamed from our API, not optimisable
             <img
-              src={pageImageUrl(p.data.pages[0].id)}
+              src={pageImageUrl(p.data.pages[0].id, "thumb")}
               alt=""
               loading="lazy"
               style={{ width: 36, height: 48, objectFit: "cover", borderRadius: 4, marginTop: 4 }}
@@ -141,7 +143,18 @@ export function PoListView() {
         </Stack>
       </Paper>
 
-      {list.isError && <Alert severity="error">Could not load purchase orders: {list.error.message}</Alert>}
+      {list.isError && (
+        <Alert
+          severity="error"
+          action={
+            <Button color="inherit" size="small" loading={list.isFetching} onClick={() => void list.refetch()}>
+              Try again
+            </Button>
+          }
+        >
+          Could not load the purchase orders. {friendlyError(list.error)}
+        </Alert>
+      )}
 
       <Paper sx={{ overflow: "hidden" }}>
         <Box sx={{ height: 4 }}>{list.isFetching && <LinearProgress />}</Box>
@@ -166,6 +179,7 @@ export function PoListView() {
               rowHeight={56}
               loading={list.isPending}
               onRowClicked={(e) => e.data && router.push(`/pos/${e.data.id}`)}
+              onCellMouseOver={(e) => e.data && prefetch(e.data.id)}
               rowStyle={{ cursor: "pointer" }}
             />
           </Box>

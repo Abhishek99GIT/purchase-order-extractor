@@ -102,6 +102,19 @@ export interface SystemStatus {
   };
 }
 
+/** How phones on the same Wi-Fi open the app, as last noted on the laptop (phone-link.ps1). */
+export type PhoneLink =
+  | {
+      available: true;
+      enabled: boolean;
+      wifiName: string | null;
+      ip: string | null;
+      url: string | null;
+      networkCategory: string | null;
+      updatedAt: string;
+    }
+  | { available: false };
+
 export interface UploadResult {
   added: string[];
   warnings: { file: string; message: string }[];

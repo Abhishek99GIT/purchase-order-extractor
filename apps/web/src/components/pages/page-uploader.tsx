@@ -19,6 +19,7 @@ import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useRef, useState, type DragEvent } from "react";
 import { useUploadPage } from "@/hooks/use-purchase-orders";
+import { friendlyError } from "@/lib/api/errors";
 import { localId } from "@/lib/local-id";
 
 type Item = { key: string; file: File; state: "pending" | "uploading" | "done" | "warning" | "error"; message?: string };
@@ -34,7 +35,18 @@ const ACCEPT = "image/*";
  * several at once) and drag and drop on a computer. Files upload one at a time, in the order chosen,
  * so page order is preserved; a failed file can be retried without touching the others.
  */
-export function PageUploader({ poId, disabled, onUploaded }: { poId: string; disabled?: boolean; onUploaded?: () => void }) {
+export function PageUploader({
+  poId,
+  pageCount = 0,
+  disabled,
+  onUploaded,
+}: {
+  poId: string;
+  /** Pages the PO already has (for the "Take next photo" label). */
+  pageCount?: number;
+  disabled?: boolean;
+  onUploaded?: () => void;
+}) {
   const upload = useUploadPage(poId);
   const [items, setItems] = useState<Item[]>([]);
   const [dragOver, setDragOver] = useState(false);
@@ -59,9 +71,13 @@ export function PageUploader({ poId, disabled, onUploaded }: { poId: string; dis
         const r = await upload.mutateAsync(it.file);
         if (r.errors.length) set(it.key, { state: "error", message: r.errors.map((e) => e.message).join("; ") });
         else if (r.warnings.length) set(it.key, { state: "warning", message: r.warnings.map((w) => w.message).join("; ") });
-        else set(it.key, { state: "done" });
+        else {
+          set(it.key, { state: "done" });
+          // The photo now shows in the page strip; drop the finished line so the list stays current.
+          setTimeout(() => setItems((prev) => prev.filter((x) => x.key !== it.key)), 4000);
+        }
       } catch (err) {
-        set(it.key, { state: "error", message: (err as Error).message });
+        set(it.key, { state: "error", message: friendlyError(err) });
       }
     }
     onUploaded?.();
@@ -83,7 +99,7 @@ export function PageUploader({ poId, disabled, onUploaded }: { poId: string; dis
     if (!disabled) addFiles(e.dataTransfer.files);
   }
 
-  const pageCount = items.filter((it) => it.state !== "error").length;
+  const hasPages = pageCount > 0 || items.some((it) => it.state !== "error");
 
   return (
     <Box>
@@ -116,7 +132,7 @@ export function PageUploader({ poId, disabled, onUploaded }: { poId: string; dis
               disabled={disabled}
               onClick={() => camera.current?.click()}
             >
-              {pageCount > 0 ? "Take next photo" : "Take photo"}
+              {hasPages ? "Take next photo" : "Take photo"}
             </Button>
           )}
           <Button

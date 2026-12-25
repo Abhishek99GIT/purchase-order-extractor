@@ -30,5 +30,8 @@ if errorlevel 1 (
 if not exist data\uploads mkdir data\uploads
 if not exist data\backups mkdir data\backups
 
+rem Keep "Open on phone" up to date by itself when this PC joins another Wi-Fi.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0phone-link.ps1" -Install -Quiet >nul 2>&1
+
 echo Building and starting the app. The first time this takes several minutes...
 call "%~dp0start.bat"

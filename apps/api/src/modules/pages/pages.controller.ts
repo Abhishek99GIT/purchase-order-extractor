@@ -21,7 +21,7 @@ import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe.js";
 import { PagesService, type IncomingFile } from "./pages.service.js";
 
 const ReorderSchema = z.object({ pageIds: z.array(z.uuid()).min(1).max(100) });
-const ImageQuerySchema = z.object({ variant: z.enum(["page", "original"]).default("page") });
+const ImageQuerySchema = z.object({ variant: z.enum(["page", "original", "thumb"]).default("page") });
 
 /** Upload limit per file. .env is loaded before any module (src/config/load-env.ts), so this is set. */
 const MAX_FILE_BYTES = Number(process.env.MAX_UPLOAD_MB ?? 20) * 1024 * 1024;

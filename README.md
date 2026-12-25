@@ -53,9 +53,14 @@ opens http://127.0.0.1:3000. After that:
 | `update.bat` | Backup, download the latest version, restart |
 | `backup.bat` | Save the database and photos to `data\backups\<date_time>` |
 | `restore.bat <name>` | Replace everything with a backup |
+| `phone-link.bat` | Show the Wi-Fi name and link for phones; offers to turn phone access on |
+| `logs.bat` | Save the last 2 days of app messages to `data\logs\` (to send for help) |
 
 The app has no login. It only listens on the PC itself unless `WEB_BIND=0.0.0.0` is set in `.env`
-(then phones on the same Wi-Fi can open `http://<PC IP>:3000`; use that on a home network only).
+(then phones on the same Wi-Fi can open `http://<PC IP>:3000`; use that on a trusted network only).
+**Open on phone** in the app shows the Wi-Fi name, the link and a QR code. The PC's address changes
+from one Wi-Fi to another, so `start.bat` notes it each time, and `setup.bat` adds a Windows task that
+notes it again whenever the PC joins a network (`phone-link.bat install` adds it later).
 
 **Privacy:** on Gemini's free tier, Google may use uploaded content to improve its products.
 Use a paid (billed) API key for real business documents.

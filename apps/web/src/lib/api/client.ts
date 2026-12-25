@@ -4,6 +4,7 @@ import type {
   PurchaseOrder,
   PurchaseOrderListItem,
   SystemStatus,
+  PhoneLink,
   UpdatePoInput,
   UploadResult,
 } from "./types";
@@ -20,7 +21,13 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, init);
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, init);
+  } catch {
+    // No response at all: Wi-Fi dropped, laptop asleep, or the app is not running.
+    throw new ApiError("Network error", 0);
+  }
   if (!res.ok) {
     let body: unknown;
     try {
@@ -77,9 +84,36 @@ export const api = {
     request<void>(`/pos/${poId}/pages/order`, json("PUT", { pageIds })),
   deletePage: (pageId: string) => request<void>(`/pages/${pageId}`, { method: "DELETE" }),
   status: () => request<SystemStatus>("/status"),
+  phoneLink: () => request<PhoneLink>("/phone-link"),
 };
 
-export const pageImageUrl = (pageId: string, variant: "page" | "original" = "page") =>
-  `/api/pages/${pageId}/image${variant === "original" ? "?variant=original" : ""}`;
+/** "thumb" is a small JPEG for lists and page strips; "page" the processed page; "original" the upload. */
+export const pageImageUrl = (pageId: string, variant: "page" | "original" | "thumb" = "page") =>
+  `/api/pages/${pageId}/image${variant === "page" ? "" : `?variant=${variant}`}`;
+
+/**
+ * Sends a browser-side error to the server log (see logs.bat). Never throws, never retries:
+ * logging must not cause new problems. keepalive lets it finish while the page unloads.
+ */
+export function logClientError(kind: string, error: unknown, extra?: Record<string, unknown>) {
+  try {
+    const e = error instanceof Error ? error : new Error(String(error));
+    void fetch("/api/client-log", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        kind,
+        message: e.message.slice(0, 1000),
+        stack: e.stack?.slice(0, 4000),
+        url: location.pathname + location.search,
+        userAgent: navigator.userAgent.slice(0, 300),
+        ...(extra && { extra: JSON.stringify(extra).slice(0, 1000) }),
+      }),
+    }).catch(() => undefined);
+  } catch {
+    // ignore
+  }
+}
 
 export const exportUrl = (format: "csv" | "xlsx", f: PoFilters) => `/api/export/${format}${filtersToSearch(f)}`;

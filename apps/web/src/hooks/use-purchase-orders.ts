@@ -30,12 +30,29 @@ export function usePo(id: string) {
   });
 }
 
+/** Loads a PO's details ahead of a click (row hover/touch), so opening it feels instant. */
+export function usePrefetchPo() {
+  const qc = useQueryClient();
+  return (id: string) =>
+    void qc.prefetchQuery({ queryKey: queryKeys.pos.detail(id), queryFn: () => api.getPo(id), staleTime: 10_000 });
+}
+
 /**
  * Server health and worker pause state. Fetched on page load and when the tab regains focus;
  * pass `pollMs` only while it matters (e.g. while a PO is being read, to spot a quota pause quickly).
  */
-export function useSystemStatus(pollMs?: number) {
-  return useQuery({ queryKey: queryKeys.status, queryFn: api.status, refetchInterval: pollMs ?? false });
+export function useSystemStatus(pollMs?: number, opts?: { retryWhileDown?: boolean }) {
+  return useQuery({
+    queryKey: queryKeys.status,
+    queryFn: api.status,
+    // While the server can't be reached, keep checking so the "can't connect" banner clears itself.
+    refetchInterval: (q) => (opts?.retryWhileDown && q.state.status === "error" ? 10_000 : (pollMs ?? false)),
+  });
+}
+
+/** Wi-Fi name and link for phones; fetched fresh each time the dialog opens. */
+export function usePhoneLink(enabled: boolean) {
+  return useQuery({ queryKey: queryKeys.phoneLink, queryFn: api.phoneLink, enabled, staleTime: 0 });
 }
 
 /** After any change to one PO: store the fresh copy and refresh lists, years and counts. */

@@ -14,17 +14,15 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import Grid from "@mui/material/Grid";
-import LinearProgress from "@mui/material/LinearProgress";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useGuardedNavigate, useLeaveGuard } from "@/components/leave-guard";
 import { useDeletePo, useExtractPo, usePo, useSystemStatus } from "@/hooks/use-purchase-orders";
-import { ApiError } from "@/lib/api/client";
+import { friendlyError, isGone } from "@/lib/api/errors";
 import type { FailureKind, PurchaseOrder } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
 import { PageViewer } from "./page-viewer";
@@ -33,19 +31,36 @@ import { PoEditor } from "./po-editor";
 export function PoDetailView({ id }: { id: string }) {
   const router = useRouter();
   const po = usePo(id);
-  const notFound = po.error instanceof ApiError && po.error.status === 404;
-
-  // A deleted (discarded) PO has nothing to show: go to the list.
+  // Deleted (discarded) PO, or a cut-off/mistyped link: nothing to show, go to the list.
+  const gone = po.isError && isGone(po.error);
   useEffect(() => {
-    if (notFound) router.replace("/");
-  }, [notFound, router]);
+    if (gone) router.replace("/");
+  }, [gone, router]);
 
-  if (po.isPending || notFound) return <LinearProgress />;
+  if (po.isPending || gone) {
+    return (
+      <Stack spacing={2} sx={{ alignItems: "center", py: 8 }}>
+        <CircularProgress />
+        <Typography color="text.secondary">Opening the purchase order…</Typography>
+      </Stack>
+    );
+  }
   if (po.isError) {
     return (
-      <Alert severity="error">
-        Could not load this purchase order: {po.error.message} <Link href="/">Back to the list</Link>
-      </Alert>
+      <Paper sx={{ p: 4, maxWidth: 560, mx: "auto", mt: 4 }}>
+        <Stack spacing={2} sx={{ alignItems: "center", textAlign: "center" }}>
+          <Typography variant="h6">Could not open this purchase order</Typography>
+          <Typography color="text.secondary">{friendlyError(po.error)}</Typography>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+            <Button variant="contained" loading={po.isFetching} onClick={() => void po.refetch()}>
+              Try again
+            </Button>
+            <Button variant="outlined" onClick={() => router.push("/")}>
+              Go to purchase orders
+            </Button>
+          </Stack>
+        </Stack>
+      </Paper>
     );
   }
   return <PoDetail po={po.data} />;
@@ -155,7 +170,7 @@ function PoDetail({ po }: { po: PurchaseOrder }) {
         )}
       </Stack>
 
-      {extract.error && <Alert severity="error">{extract.error.message}</Alert>}
+      {extract.error && <Alert severity="error">{friendlyError(extract.error)}</Alert>}
 
       {po.reviewReasons.length > 0 && (po.status === "NEEDS_REVIEW" || po.status === "APPROVED") && (
         <Alert severity="warning">
@@ -278,7 +293,7 @@ function PoDetail({ po }: { po: PurchaseOrder }) {
         message="The PO, its details and its photos will be deleted permanently."
         confirmLabel="Delete"
         danger
-        onConfirm={() => remove.mutate(po.id, { onSuccess: () => router.replace("/") })}
+        onConfirm={() => remove.mutateAsync(po.id).then(() => router.replace("/"))}
         onClose={() => setConfirm(null)}
       />
     </Stack>
