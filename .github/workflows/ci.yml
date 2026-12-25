@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck, lint, unit and API tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: po
+          POSTGRES_PASSWORD: po_ci_password
+          POSTGRES_DB: po
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U po" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      # prisma.config.ts needs a DATABASE_URL; the integration tests use the separate po_test database.
+      DATABASE_URL: postgresql://po:po_ci_password@localhost:5432/po
+      TEST_DATABASE_URL: postgresql://po:po_ci_password@localhost:5432/po_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run prisma:generate -w @po/api
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:int
+
+  e2e:
+    name: Browser tests (whole app in Docker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Settings for the test app (the AI is never called by these tests)
+        run: |
+          cp .env.example .env
+          sed -i 's/^GEMINI_API_KEY=.*/GEMINI_API_KEY=ci-not-a-real-key/' .env
+      - name: Build and start the app
+        run: docker compose up -d --build --wait
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+        env:
+          E2E_DATABASE_URL: postgresql://po:po_dev_password@localhost:5433/po
+      - name: App logs
+        if: failure()
+        run: docker compose logs --no-color api web > app-logs.txt
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-report
+          path: |
+            playwright-report/
+            test-results/
+            app-logs.txt
+          retention-days: 7
