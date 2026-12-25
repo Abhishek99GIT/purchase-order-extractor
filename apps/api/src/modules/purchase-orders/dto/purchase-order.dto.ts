@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { PoStatus } from "../../../generated/prisma/enums.js";
 import { parseAmount } from "../../extraction/extraction.validation.js";
+import { PO_SORT_KEYS } from "../po-filters.js";
 
 const text = (max: number) => z.string().trim().max(max).nullable();
 const amount = z
@@ -18,6 +19,9 @@ export const ListPosQuerySchema = z.object({
   year: z.coerce.number().int().min(1900).max(2200).optional(),
   status: z.enum(PoStatus).optional(),
   flagged: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
+  /** Sorting happens here, not in the browser: the browser only has one page of the results. */
+  sort: z.enum(PO_SORT_KEYS).optional(),
+  dir: z.enum(["asc", "desc"]).default("desc"),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(25),
 });

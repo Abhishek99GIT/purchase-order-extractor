@@ -8,16 +8,29 @@ const SCALE = 1_000_000n;
 /** Allowed difference when comparing amounts: 0.01 (one paisa/cent), for printed rounding. */
 const TOLERANCE = 10_000n;
 
-/** "20,000.00", "₹ 20000", "20000.00 INR" -> millionths; null if not a plain number. */
+/**
+ * Strict on purpose: a typo must not turn into a different number ("2O000" with a letter O was
+ * once read as 2000). Allowed: thousands separators in proper groups (20,000 / 1,00,000 / 12 345),
+ * a currency mark before or after (₹, $, Rs., INR, USD...) and an Indian "/-" ending.
+ * Rejected: letters inside the number, ambiguous "1,23", European "1.000,50".
+ * Same code as apps/web/src/lib/decimal.ts (a spec checks both).
+ */
+const CURRENCY = String.raw`(?:US\$|Rs\.?|[₹$€£¥]|INR|USD|EUR|GBP|AED|SGD|JPY|CNY|AUD|CAD|CHF)`;
+const NUMBER = String.raw`(\d{1,3}(?:[,\s]\d{3})+|\d{1,2}(?:[,\s]\d{2})*[,\s]\d{3}|\d+)(?:\.(\d+))?`;
+const AMOUNT = new RegExp(
+  String.raw`^(-)?\s*(?:${CURRENCY}\s*)?(-)?\s*${NUMBER}\s*(?:\/[-=])?\s*(?:${CURRENCY})?\s*(?:\/[-=])?$`,
+  "i",
+);
+
+/** "20,000.00", "₹ 20000", "20000.00 INR", "Rs. 20,000/-" -> millionths; null if not clearly one number. */
 export function parseAmount(s: string | null | undefined): bigint | null {
   if (s == null) return null;
-  const cleaned = s.replace(/[,\s]/g, "").replace(/[^\d.\-]/g, "");
-  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(cleaned);
-  if (!m) return null;
-  const [, sign, int, frac = ""] = m;
-  const fracPadded = (frac + "000000").slice(0, 6);
-  const v = BigInt(int!) * SCALE + BigInt(fracPadded);
-  return sign === "-" ? -v : v;
+  const m = AMOUNT.exec(s.trim());
+  if (!m || (m[1] && m[2])) return null;
+  const int = m[3]!.replace(/[,\s]/g, "");
+  const fracPadded = ((m[4] ?? "") + "000000").slice(0, 6);
+  const v = BigInt(int) * SCALE + BigInt(fracPadded);
+  return m[1] || m[2] ? -v : v;
 }
 
 export function formatAmount(v: bigint): string {
@@ -106,7 +119,11 @@ export function validateExtraction(x: PoExtraction): ValidationResult {
     if (printedText == null) continue;
     if (printedText.includes("?")) {
       reasons.push(`${label} only partly legible in photo: "${printedText}"`);
-    } else if (value !== null && parseAmount(printedText) !== value) {
+      continue;
+    }
+    // Printed text in a format the parser refuses (unusual layout) is not compared, only real mismatches.
+    const printed = parseAmount(printedText);
+    if (value !== null && printed !== null && printed !== value) {
       reasons.push(`${label} reads "${printedText}" in photo but was extracted as ${formatAmount(value)}`);
     }
   }

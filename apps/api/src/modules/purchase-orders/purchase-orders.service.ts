@@ -7,7 +7,7 @@ import type { PoExtraction } from "../extraction/extraction.schema.js";
 import { normalizeAmount, validateExtraction } from "../extraction/extraction.validation.js";
 import type { CreatePoDto, ListPosQuery, UpdatePoDto } from "./dto/purchase-order.dto.js";
 import { duplicatePoReason } from "./po-duplicates.js";
-import { buildPoWhere } from "./po-filters.js";
+import { buildPoOrderBy, buildPoWhere } from "./po-filters.js";
 import { assertTransition, DATA_EDITABLE } from "./po-status.js";
 
 const detailInclude = {
@@ -43,7 +43,7 @@ export class PurchaseOrdersService {
     const [items, total] = await this.prisma.$transaction([
       this.prisma.purchaseOrder.findMany({
         where,
-        orderBy: [{ orderDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+        orderBy: buildPoOrderBy(q.sort, q.dir),
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
         include: {

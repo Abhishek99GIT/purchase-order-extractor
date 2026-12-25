@@ -4,7 +4,7 @@ import type { Prisma } from "../../generated/prisma/client.js";
 import { PoStatus } from "../../generated/prisma/enums.js";
 import { PrismaService } from "../../infra/prisma/prisma.service.js";
 import { formatAmount, parseAmount } from "../extraction/extraction.validation.js";
-import { buildPoWhere, type PoFilters } from "../purchase-orders/po-filters.js";
+import { buildPoOrderBy, buildPoWhere, type PoFilters, type PoSortKey } from "../purchase-orders/po-filters.js";
 
 /** One row per PO; its line items are listed one per line inside the "Line Items" cell. */
 interface ExportRow {
@@ -78,7 +78,7 @@ function groupThousands(s: string): string {
 export class ExportService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async rows(q: PoFilters): Promise<ExportRow[]> {
+  async rows(q: PoFilters & { sort?: PoSortKey; dir?: "asc" | "desc" }): Promise<ExportRow[]> {
     const where: Prisma.PurchaseOrderWhereInput = {
       ...buildPoWhere(q),
       // Without a status filter, export what the app lists: approved POs only.
@@ -86,7 +86,10 @@ export class ExportService {
     };
     const pos = await this.prisma.purchaseOrder.findMany({
       where,
-      orderBy: [{ orderDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+      // Same order as the list when it is sorted; otherwise oldest first (a ledger reads that way).
+      orderBy: q.sort
+        ? buildPoOrderBy(q.sort, q.dir ?? "desc")
+        : [{ orderDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
       include: { lineItems: { orderBy: { position: "asc" } } },
       omit: { rawExtraction: true },
     });

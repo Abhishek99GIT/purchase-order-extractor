@@ -16,14 +16,14 @@ import Select from "@mui/material/Select";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import type { ColDef, ICellRendererParams } from "ag-grid-community";
+import type { ColDef, ICellRendererParams, SortChangedEvent } from "ag-grid-community";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { DataGrid } from "@/components/grid/data-grid";
 import { usePoList, usePoYears, usePrefetchPo } from "@/hooks/use-purchase-orders";
 import { exportUrl, pageImageUrl } from "@/lib/api/client";
 import { friendlyError } from "@/lib/api/errors";
-import type { PurchaseOrderListItem } from "@/lib/api/types";
+import { PO_SORT_KEYS, type PoSortKey, type PurchaseOrderListItem } from "@/lib/api/types";
 import { formatAmount, formatDate } from "@/lib/format";
 import { useListFilters } from "./use-list-filters";
 
@@ -49,8 +49,16 @@ export function PoListView() {
     return () => clearTimeout(t);
   }, [search, filters.q, setFilters]);
 
-  const columns = useMemo<ColDef<PurchaseOrderListItem>[]>(
-    () => [
+  const columns = useMemo<ColDef<PurchaseOrderListItem>[]>(() => {
+    // The server sorts (it has every PO; the browser only has this page). The grid just shows
+    // the arrow: a comparator that calls everything equal keeps the server's order.
+    const sorted = (colId: PoSortKey): ColDef<PurchaseOrderListItem> => ({
+      colId,
+      sortable: true,
+      comparator: () => 0,
+      sort: filters.sort === colId ? filters.dir : null,
+    });
+    return [
       {
         headerName: "",
         colId: "thumb",
@@ -68,24 +76,31 @@ export function PoListView() {
             />
           ) : null,
       },
-      { headerName: "PO Number", field: "poNumber", flex: 1, minWidth: 140, valueFormatter: (p) => p.value ?? "—" },
-      { headerName: "Order Date", field: "orderDate", width: 130, valueFormatter: (p) => formatDate(p.value) },
-      { headerName: "Vendor", field: "vendorName", flex: 1.5, minWidth: 160 },
-      { headerName: "Buyer", field: "buyerName", flex: 1.5, minWidth: 160 },
+      { ...sorted("poNumber"), headerName: "PO Number", field: "poNumber", flex: 1, minWidth: 140, valueFormatter: (p) => p.value ?? "—" },
+      { ...sorted("orderDate"), headerName: "Order Date", field: "orderDate", width: 130, valueFormatter: (p) => formatDate(p.value) },
+      { ...sorted("vendorName"), headerName: "Vendor", field: "vendorName", flex: 1.5, minWidth: 160 },
+      { ...sorted("buyerName"), headerName: "Buyer", field: "buyerName", flex: 1.5, minWidth: 160 },
       {
+        ...sorted("total"),
         headerName: "Total",
-        colId: "total",
         width: 150,
         type: "rightAligned",
         valueGetter: (p) => p.data?.headerAmount ?? p.data?.subTotal ?? null,
         valueFormatter: (p) => formatAmount(p.value, p.data?.currency),
-        comparator: (a: string | null, b: string | null) => Number(a ?? 0) - Number(b ?? 0),
       },
-      { headerName: "Items", width: 90, valueGetter: (p) => p.data?._count.lineItems ?? 0, type: "rightAligned" },
-      { headerName: "Label", field: "label", width: 160 },
-    ],
-    [],
-  );
+      { ...sorted("items"), headerName: "Items", width: 90, valueGetter: (p) => p.data?._count.lineItems ?? 0, type: "rightAligned" },
+      { ...sorted("label"), headerName: "Label", field: "label", width: 160 },
+    ];
+  }, [filters.sort, filters.dir]);
+
+  // Header click: put the new sort in the URL, which refetches page 1 sorted by the server.
+  function onSortChanged(e: SortChangedEvent<PurchaseOrderListItem>) {
+    const col = e.api.getColumnState().find((c) => c.sort);
+    const sort = PO_SORT_KEYS.find((k) => k === col?.colId);
+    const dir = sort ? (col?.sort ?? "desc") : undefined;
+    if (sort === filters.sort && (!sort || dir === filters.dir)) return; // our own columnDefs update
+    setFilters({ sort, dir: sort && dir === "asc" ? "asc" : sort ? "desc" : undefined });
+  }
 
   const total = list.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / filters.pageSize));
@@ -180,6 +195,7 @@ export function PoListView() {
               loading={list.isPending}
               onRowClicked={(e) => e.data && router.push(`/pos/${e.data.id}`)}
               onCellMouseOver={(e) => e.data && prefetch(e.data.id)}
+              onSortChanged={onSortChanged}
               rowStyle={{ cursor: "pointer" }}
             />
           </Box>

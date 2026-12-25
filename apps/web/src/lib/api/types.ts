@@ -83,11 +83,18 @@ export interface Paged<T> {
   pageSize: number;
 }
 
+/** Must match PO_SORT_KEYS in the API (po-filters.ts). */
+export const PO_SORT_KEYS = ["poNumber", "orderDate", "vendorName", "buyerName", "total", "items", "label"] as const;
+export type PoSortKey = (typeof PO_SORT_KEYS)[number];
+
 export interface PoFilters {
   q?: string;
   year?: number;
   status?: PoStatus;
   flagged?: boolean;
+  /** Sorted by the server, so it covers every PO, not just the page on screen. */
+  sort?: PoSortKey;
+  dir?: "asc" | "desc";
 }
 
 export interface SystemStatus {

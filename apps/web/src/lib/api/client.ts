@@ -57,6 +57,10 @@ export function filtersToSearch(f: PoFilters & { page?: number; pageSize?: numbe
   if (f.year !== undefined) p.set("year", String(f.year));
   if (f.status) p.set("status", f.status);
   if (f.flagged !== undefined) p.set("flagged", String(f.flagged));
+  if (f.sort) {
+    p.set("sort", f.sort);
+    p.set("dir", f.dir ?? "desc");
+  }
   if (f.page) p.set("page", String(f.page));
   if (f.pageSize) p.set("pageSize", String(f.pageSize));
   const s = p.toString();
