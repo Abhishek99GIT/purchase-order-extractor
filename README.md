@@ -1,5 +1,7 @@
 # PO Extraction Tool
 
+[![CI](https://github.com/Abhishek99GIT/purchase-order-extractor/actions/workflows/ci.yml/badge.svg)](https://github.com/Abhishek99GIT/purchase-order-extractor/actions/workflows/ci.yml)
+
 Turn phone photos of purchase orders into clean, searchable data.
 
 Take photos of a PO's pages, the app reads them with Google Gemini, you check and correct the result,
@@ -69,10 +71,15 @@ Use a paid (billed) API key for real business documents.
 
 ```bat
 npm ci
-dev.bat          :: database in Docker, API + Next dev server in their own windows
-npm test
+dev.bat            :: database in Docker, API + Next dev server in their own windows
+npm test           :: unit tests
+npm run test:int   :: API integration tests (real Postgres, separate _test database, fake AI)
+npm run e2e        :: browser tests (Playwright) against the running app
 npm run typecheck
 npm run lint
 ```
 
-Layout: `apps/api` (NestJS, `src/modules/<feature>`), `apps/web` (Next.js). See `CLAUDE.md` for architecture notes.
+Layout: `apps/api` (NestJS, `src/modules/<feature>`), `apps/web` (Next.js), `packages/shared`
+(money parsing, request schemas and response types used by both; the API checks at compile time
+that its responses match). CI (GitHub Actions) runs all of the above on every push.
+See `CLAUDE.md` for architecture notes.

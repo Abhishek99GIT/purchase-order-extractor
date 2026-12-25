@@ -1,61 +1,5 @@
+import { amountsClose, formatAmount, lineTotalOf, parseAmount, TOLERANCE } from "@po/shared";
 import type { PoExtraction } from "./extraction.schema.js";
-
-/**
- * Exact decimal arithmetic on amounts, using BigInt in millionths.
- * No JS floats touch money anywhere in validation.
- */
-const SCALE = 1_000_000n;
-/** Allowed difference when comparing amounts: 0.01 (one paisa/cent), for printed rounding. */
-const TOLERANCE = 10_000n;
-
-/**
- * Strict on purpose: a typo must not turn into a different number ("2O000" with a letter O was
- * once read as 2000). Allowed: thousands separators in proper groups (20,000 / 1,00,000 / 12 345),
- * a currency mark before or after (₹, $, Rs., INR, USD...) and an Indian "/-" ending.
- * Rejected: letters inside the number, ambiguous "1,23", European "1.000,50".
- * Same code as apps/web/src/lib/decimal.ts (a spec checks both).
- */
-const CURRENCY = String.raw`(?:US\$|Rs\.?|[₹$€£¥]|INR|USD|EUR|GBP|AED|SGD|JPY|CNY|AUD|CAD|CHF)`;
-const NUMBER = String.raw`(\d{1,3}(?:[,\s]\d{3})+|\d{1,2}(?:[,\s]\d{2})*[,\s]\d{3}|\d+)(?:\.(\d+))?`;
-const AMOUNT = new RegExp(
-  String.raw`^(-)?\s*(?:${CURRENCY}\s*)?(-)?\s*${NUMBER}\s*(?:\/[-=])?\s*(?:${CURRENCY})?\s*(?:\/[-=])?$`,
-  "i",
-);
-
-/** "20,000.00", "₹ 20000", "20000.00 INR", "Rs. 20,000/-" -> millionths; null if not clearly one number. */
-export function parseAmount(s: string | null | undefined): bigint | null {
-  if (s == null) return null;
-  const m = AMOUNT.exec(s.trim());
-  if (!m || (m[1] && m[2])) return null;
-  const int = m[3]!.replace(/[,\s]/g, "");
-  const fracPadded = ((m[4] ?? "") + "000000").slice(0, 6);
-  const v = BigInt(int) * SCALE + BigInt(fracPadded);
-  return m[1] || m[2] ? -v : v;
-}
-
-export function formatAmount(v: bigint): string {
-  const neg = v < 0n;
-  const a = neg ? -v : v;
-  const int = a / SCALE;
-  const frac = (a % SCALE).toString().padStart(6, "0").slice(0, 2);
-  return `${neg ? "-" : ""}${int}.${frac}`;
-}
-
-/** Full-precision decimal string for the database, e.g. 20000000000n -> "20000", 1234500000n -> "1234.5". */
-export function toDecimalString(v: bigint): string {
-  const neg = v < 0n;
-  const a = neg ? -v : v;
-  const frac = (a % SCALE).toString().padStart(6, "0").replace(/0+$/, "");
-  return `${neg ? "-" : ""}${a / SCALE}${frac ? `.${frac}` : ""}`;
-}
-
-/** Normalises a model/user amount ("20,000.00 INR") to a DB decimal string, or null. */
-export function normalizeAmount(s: string | null | undefined): string | null {
-  const v = parseAmount(s);
-  return v === null ? null : toDecimalString(v);
-}
-
-const close =(a: bigint, b: bigint) => (a > b ? a - b : b - a) <= TOLERANCE;
 
 export interface ValidationResult {
   needsReview: boolean;
@@ -96,8 +40,8 @@ export function validateExtraction(x: PoExtraction): ValidationResult {
     if (price === null) lineFlags[i]!.push("unit price missing");
     if (total === null) lineFlags[i]!.push("line total missing");
     if (qty !== null && price !== null && total !== null) {
-      const expected = (qty * price) / SCALE;
-      if (!close(expected, total)) {
+      const expected = lineTotalOf(qty, price);
+      if (!amountsClose(expected, total)) {
         lineFlags[i]!.push(`qty x unit price = ${formatAmount(expected)}, but line total is ${formatAmount(total)}`);
       }
     }
@@ -130,7 +74,7 @@ export function validateExtraction(x: PoExtraction): ValidationResult {
   if (sub === null && header === null) reasons.push("No sub-total or header amount to check against");
   if (lineSum !== null && x.lineItems.length > 0) {
     const ref = sub ?? header;
-    if (ref !== null && !close(lineSum, ref)) {
+    if (ref !== null && !amountsClose(lineSum, ref)) {
       reasons.push(`Line totals sum to ${formatAmount(lineSum)}, but ${sub !== null ? "sub-total" : "header amount"} is ${formatAmount(ref)}`);
     }
   }

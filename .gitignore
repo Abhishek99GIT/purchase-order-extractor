@@ -12,3 +12,7 @@ coverage/
 # Local Claude Code / agent setup (third-party skill copies; skills-lock.json records their sources)
 .claude/
 .agents/
+
+# Playwright
+test-results/
+playwright-report/

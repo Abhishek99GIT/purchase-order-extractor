@@ -76,6 +76,9 @@ model Page {
   fileKey      String
   /// Relative storage key of the original upload.
   originalKey  String
+  /// Small JPEG for lists and page strips, made at upload. Null for pages uploaded before
+  /// thumbnails existed: the first request makes it then (see PagesService.openImage).
+  thumbKey     String?
   originalName String
   sha256       String
   mime         String

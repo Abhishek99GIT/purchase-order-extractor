@@ -7,11 +7,11 @@ import {
   NotFoundException,
   UnsupportedMediaTypeException,
 } from "@nestjs/common";
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
 import sharp from "sharp";
 import { PrismaService } from "../../infra/prisma/prisma.service.js";
 import { FileStorage } from "../../infra/storage/file-storage.js";
-import { processPageImage } from "../images/image-processing.js";
+import { makeThumbnail, processPageImage } from "../images/image-processing.js";
 import { PAGE_EDITABLE } from "../purchase-orders/po-status.js";
 
 export interface IncomingFile {
@@ -21,9 +21,6 @@ export interface IncomingFile {
 
 /** Below this sharpness score a page is flagged as possibly unreadable. Rough; tune on real photos. */
 export const LOW_SHARPNESS = 60;
-
-/** Thumbnail width: sharp on phone screens at the sizes the lists use (36-72 CSS px wide). */
-const THUMB_WIDTH = 240;
 
 const HEIC_MESSAGE =
   "This photo is in HEIC format, which the app can't read. In the phone's camera settings turn off " +
@@ -88,8 +85,10 @@ export class PagesService {
           warnings.push({ file: name, message: "Photo looks blurry; it may not be readable. Consider retaking it." });
         }
 
+        const thumb = await makeThumbnail(processed.data);
         const originalKey = await this.storage.save("originals", file.buffer, format.ext);
         const fileKey = await this.storage.save("pages", processed.data, "jpg");
+        const thumbKey = await this.storage.save("thumbs", thumb, "jpg");
         try {
           const page = await this.prisma.$transaction(async (tx) => {
             const last = await tx.page.aggregate({ where: { poId }, _max: { pageIndex: true } });
@@ -99,6 +98,7 @@ export class PagesService {
                 pageIndex: (last._max.pageIndex ?? -1) + 1,
                 fileKey,
                 originalKey,
+                thumbKey,
                 originalName: name.slice(0, 255),
                 sha256,
                 mime: format.mime,
@@ -111,7 +111,7 @@ export class PagesService {
           });
           added.push(page.id);
         } catch (err) {
-          await Promise.all([this.storage.delete(fileKey), this.storage.delete(originalKey)]);
+          await deleteFiles(this.storage, { fileKey, originalKey, thumbKey });
           throw err;
         }
       } catch (err) {
@@ -150,13 +150,12 @@ export class PagesService {
       ...rest.map((p, i) => this.prisma.page.update({ where: { id: p.id }, data: { pageIndex: -(i + 1) } })),
       ...rest.map((p, i) => this.prisma.page.update({ where: { id: p.id }, data: { pageIndex: i } })),
     ]);
-    await Promise.all([this.storage.delete(page.fileKey), this.storage.delete(page.originalKey)]);
+    await deleteFiles(this.storage, page);
   }
 
   /**
-   * "thumb" is a small JPEG made on the fly from the processed page (lists and page strips show
-   * dozens of these; the full page is ~2000 px). Browsers cache every variant forever (immutable),
-   * since a page's image never changes, so each thumbnail is resized once per device.
+   * "page" is the processed page (~2000 px), "original" the upload, "thumb" the small JPEG made at
+   * upload. Browsers cache every variant forever (immutable), since a page's files never change.
    */
   async openImage(
     pageId: string,
@@ -164,17 +163,30 @@ export class PagesService {
   ): Promise<{ stream: Readable; mime: string; name: string }> {
     const page = await this.prisma.page.findUnique({ where: { id: pageId } });
     if (!page) throw new NotFoundException(`Page ${pageId} not found`);
-    const key = variant === "original" ? page.originalKey : page.fileKey;
+    const name = page.originalName;
     try {
-      const file = await this.storage.stream(key);
+      if (variant === "thumb" && !page.thumbKey) {
+        return { stream: Readable.from([await this.backfillThumbnail(page)]), mime: "image/jpeg", name };
+      }
+      const key = variant === "original" ? page.originalKey : variant === "thumb" ? page.thumbKey! : page.fileKey;
       return {
-        stream: variant === "thumb" ? file.pipe(sharp().resize({ width: THUMB_WIDTH, withoutEnlargement: true }).jpeg({ quality: 72 })) : file,
+        stream: await this.storage.stream(key),
         mime: variant === "original" ? page.mime : "image/jpeg",
-        name: page.originalName,
+        name,
       };
     } catch {
       throw new NotFoundException("Image file is missing from storage");
     }
+  }
+
+  /** Pages uploaded before thumbnails existed: make and keep one on first request. */
+  private async backfillThumbnail(page: { id: string; fileKey: string }): Promise<Buffer> {
+    const thumb = await makeThumbnail(await this.storage.read(page.fileKey));
+    const thumbKey = await this.storage.save("thumbs", thumb, "jpg");
+    // Only if still missing (two requests at once): the loser's file is removed again.
+    const { count } = await this.prisma.page.updateMany({ where: { id: page.id, thumbKey: null }, data: { thumbKey } });
+    if (count === 0) await this.storage.delete(thumbKey);
+    return thumb;
   }
 
   private async assertPagesEditable(poId: string) {
@@ -196,4 +208,14 @@ async function detectFormat(buf: Buffer) {
   const known = format ? FORMATS[format] : undefined;
   if (!known) throw new UnsupportedMediaTypeException("Not a supported image (use JPEG, PNG or WebP)");
   return known;
+}
+
+/** A page's files (processed, original, thumbnail). Deleting a missing file is not an error. */
+export async function deleteFiles(
+  storage: FileStorage,
+  page: { fileKey: string; originalKey: string; thumbKey: string | null },
+): Promise<void> {
+  await Promise.all(
+    [page.fileKey, page.originalKey, page.thumbKey].filter((k): k is string => !!k).map((k) => storage.delete(k)),
+  );
 }

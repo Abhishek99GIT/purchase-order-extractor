@@ -12,7 +12,7 @@ export function friendlyError(err: unknown): string {
     case 404:
       return "This purchase order no longer exists.";
     case 409:
-      return "This purchase order is busy (being read right now). Wait a few seconds and try again.";
+      return "This purchase order changed or is being read right now. Wait a few seconds, reload the page and try again.";
     case 413:
       return "This photo is too large. Please use a smaller photo.";
     case 415:

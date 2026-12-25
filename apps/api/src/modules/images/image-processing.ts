@@ -20,6 +20,14 @@ export async function processPageImage(input: Buffer): Promise<ProcessedImage> {
   return { data, width: info.width, height: info.height, sharpness: await blurScore(data) };
 }
 
+/** Thumbnail width: sharp on phone screens at the sizes the lists use (36-72 CSS px wide). */
+export const THUMB_WIDTH = 240;
+
+/** Small JPEG of a processed page, for lists and page strips (~10 KB instead of ~150 KB). */
+export function makeThumbnail(page: Buffer): Promise<Buffer> {
+  return sharp(page).resize({ width: THUMB_WIDTH, withoutEnlargement: true }).jpeg({ quality: 72 }).toBuffer();
+}
+
 /**
  * Variance of a 3x3 Laplacian over a 1000 px greyscale copy. A rough, relative
  * measure: the warning threshold must be tuned on real samples, not assumed.

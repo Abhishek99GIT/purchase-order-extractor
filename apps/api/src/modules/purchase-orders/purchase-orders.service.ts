@@ -4,8 +4,11 @@ import { PoStatus } from "../../generated/prisma/enums.js";
 import { PrismaService } from "../../infra/prisma/prisma.service.js";
 import { FileStorage } from "../../infra/storage/file-storage.js";
 import type { PoExtraction } from "../extraction/extraction.schema.js";
-import { normalizeAmount, validateExtraction } from "../extraction/extraction.validation.js";
+import { toLineItemRows, toOrderDate } from "../extraction/extraction.service.js";
+import { normalizeAmount } from "@po/shared";
+import { validateExtraction } from "../extraction/extraction.validation.js";
 import type { CreatePoDto, ListPosQuery, UpdatePoDto } from "./dto/purchase-order.dto.js";
+import { deleteFiles } from "../pages/pages.service.js";
 import { duplicatePoReason } from "./po-duplicates.js";
 import { buildPoOrderBy, buildPoWhere } from "./po-filters.js";
 import { assertTransition, DATA_EDITABLE } from "./po-status.js";
@@ -94,26 +97,6 @@ export class PurchaseOrdersService {
     return this.findOne(id);
   }
 
-  async approve(id: string): Promise<PoDetail> {
-    const po = await this.findOne(id);
-    assertTransition(po.status, PoStatus.APPROVED);
-    await this.prisma.purchaseOrder.update({
-      where: { id },
-      data: { status: PoStatus.APPROVED, approvedAt: new Date() },
-    });
-    return this.findOne(id);
-  }
-
-  async unapprove(id: string): Promise<PoDetail> {
-    const po = await this.findOne(id);
-    assertTransition(po.status, PoStatus.NEEDS_REVIEW);
-    await this.prisma.purchaseOrder.update({
-      where: { id },
-      data: { status: PoStatus.NEEDS_REVIEW, approvedAt: null },
-    });
-    return this.findOne(id);
-  }
-
   /**
    * Manual corrections. Re-runs the arithmetic checks on the edited data.
    * Without `approve` the PO goes (back) to review; with it, the edited data is approved in the same transaction.
@@ -149,33 +132,15 @@ export class PurchaseOrdersService {
     const nextStatus = dto.approve ? PoStatus.APPROVED : PoStatus.NEEDS_REVIEW;
     assertTransition(po.status, nextStatus);
 
-    const ops: Prisma.PrismaPromise<unknown>[] = [];
-    if (dto.lineItems) {
-      ops.push(this.prisma.lineItem.deleteMany({ where: { poId: id } }));
-      ops.push(
-        this.prisma.lineItem.createMany({
-          data: merged.lineItems.map((li, i) => ({
-            poId: id,
-            position: i,
-            lineNo: li.lineNo,
-            partNumber: li.partNumber,
-            description: li.description,
-            quantity: normalizeAmount(li.quantity),
-            unit: li.unit,
-            unitPrice: normalizeAmount(li.unitPrice),
-            lineTotal: normalizeAmount(li.lineTotal),
-            flags: check.lineFlags[i] ?? [],
-          })),
-        }),
-      );
-    }
-    ops.push(
-      this.prisma.purchaseOrder.update({
-        where: { id },
+    await this.prisma.$transaction(async (tx) => {
+      // Only if the status is still what was checked above: "Read again" or the worker may have
+      // changed it meanwhile, and their result must not be overwritten (or approved unseen).
+      const { count } = await tx.purchaseOrder.updateMany({
+        where: { id, status: po.status },
         data: {
           ...(dto.label !== undefined && { label: dto.label }),
           poNumber: merged.poNumber,
-          orderDate: check.year !== null && merged.orderDate ? new Date(`${merged.orderDate}T00:00:00Z`) : null,
+          orderDate: toOrderDate(merged.orderDate, check.year),
           year: check.year,
           currency: merged.currency,
           buyerName: merged.buyerName,
@@ -187,9 +152,13 @@ export class PurchaseOrdersService {
           status: nextStatus,
           approvedAt: dto.approve ? new Date() : null,
         },
-      }),
-    );
-    await this.prisma.$transaction(ops);
+      });
+      if (count === 0) throw new ConflictException("The purchase order changed meanwhile; reload and retry");
+      if (dto.lineItems) {
+        await tx.lineItem.deleteMany({ where: { poId: id } });
+        await tx.lineItem.createMany({ data: toLineItemRows(merged.lineItems, check.lineFlags).map((r) => ({ ...r, poId: id })) });
+      }
+    });
     return this.findOne(id);
   }
 
@@ -198,7 +167,7 @@ export class PurchaseOrdersService {
     if (po.status === PoStatus.PROCESSING) throw new ConflictException("Wait until extraction finishes");
     await this.prisma.purchaseOrder.delete({ where: { id } }); // pages and line items cascade
     // Files go after the rows: a leftover file is harmless, a row pointing at a missing file is not.
-    await Promise.all(po.pages.flatMap((p) => [this.storage.delete(p.fileKey), this.storage.delete(p.originalKey)]));
+    await Promise.all(po.pages.map((p) => deleteFiles(this.storage, p)));
   }
 
   /**

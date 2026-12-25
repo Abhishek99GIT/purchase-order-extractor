@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-// The web app keeps an identical copy for live checks while editing; both must agree.
-import { parseAmount as webParseAmount } from "../../../../web/src/lib/decimal.js";
-import { parseAmount } from "./extraction.validation.js";
+import { formatAmount, lineProblem, normalizeAmount, parseAmount, sumAmounts } from "./decimal.js";
 
 const M = 1_000_000n;
 
@@ -43,18 +41,34 @@ const rejected = [
   "20000 rupees",
 ];
 
-describe.each([
-  ["api", parseAmount],
-  ["web", webParseAmount],
-])("parseAmount (%s copy)", (_name, parse) => {
+describe("parseAmount", () => {
   it.each(accepted)("reads %j", (input, expected) => {
-    expect(parse(input)).toBe(expected);
+    expect(parseAmount(input)).toBe(expected);
   });
   it.each(rejected)("refuses %j", (input) => {
-    expect(parse(input)).toBeNull();
+    expect(parseAmount(input)).toBeNull();
   });
   it("treats null and undefined as missing", () => {
-    expect(parse(null)).toBeNull();
-    expect(parse(undefined)).toBeNull();
+    expect(parseAmount(null)).toBeNull();
+    expect(parseAmount(undefined)).toBeNull();
+  });
+});
+
+describe("amount helpers", () => {
+  it("normalises to DB decimal strings", () => {
+    expect(normalizeAmount("20,000.00 INR")).toBe("20000");
+    expect(normalizeAmount("1,234.50")).toBe("1234.5");
+    expect(normalizeAmount("-0.125")).toBe("-0.125");
+    expect(normalizeAmount("n/a")).toBeNull();
+  });
+  it("is exact where floats are not", () => {
+    expect(formatAmount(parseAmount("0.1")! + parseAmount("0.2")!)).toBe("0.30");
+  });
+  it("checks a line and sums totals", () => {
+    expect(lineProblem("2", "5,000.00", "10000")).toBeNull();
+    expect(lineProblem("2", "5000", "9000")).toBe("expected 10000.00");
+    expect(lineProblem("2", null, "10000")).toBe("incomplete");
+    expect(sumAmounts(["0.10", "0.20"])).toBe(300_000n);
+    expect(sumAmounts(["1", null])).toBeNull();
   });
 });

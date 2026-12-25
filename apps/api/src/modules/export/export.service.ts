@@ -3,8 +3,8 @@ import ExcelJS from "exceljs";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { PoStatus } from "../../generated/prisma/enums.js";
 import { PrismaService } from "../../infra/prisma/prisma.service.js";
-import { formatAmount, parseAmount } from "../extraction/extraction.validation.js";
-import { buildPoOrderBy, buildPoWhere, type PoFilters, type PoSortKey } from "../purchase-orders/po-filters.js";
+import { formatAmount, parseAmount, type PoSortKey } from "@po/shared";
+import { buildPoOrderBy, buildPoWhere, type PoFilters } from "../purchase-orders/po-filters.js";
 
 /** One row per PO; its line items are listed one per line inside the "Line Items" cell. */
 interface ExportRow {

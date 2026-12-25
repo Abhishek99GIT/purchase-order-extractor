@@ -18,7 +18,7 @@ import { useCallback, useMemo, useState } from "react";
 import { DataGrid } from "@/components/grid/data-grid";
 import { useUpdatePo } from "@/hooks/use-purchase-orders";
 import type { LineItemInput, PurchaseOrder, UpdatePoInput } from "@/lib/api/types";
-import { amountsClose, lineProblem, parseAmount, sumAmounts, toPlain } from "@/lib/decimal";
+import { amountsClose, formatAmount as plainAmount, lineProblem, parseAmount, sumAmounts } from "@po/shared";
 import { formatAmount } from "@/lib/format";
 import { friendlyError } from "@/lib/api/errors";
 import { localId } from "@/lib/local-id";
@@ -265,7 +265,7 @@ export function PoEditor({
         <Stack direction="row" spacing={3} sx={{ justifyContent: "flex-end", alignItems: "center" }}>
           <Typography>
             Line totals sum:{" "}
-            <strong>{lineSum === null ? "incomplete" : formatAmount(toPlain(lineSum), fields.currency)}</strong>
+            <strong>{lineSum === null ? "incomplete" : formatAmount(plainAmount(lineSum), fields.currency)}</strong>
           </Typography>
           {ref !== null && lineSum !== null && (
             <Tooltip title={sub !== null ? "Compared with the sub-total" : "Compared with the PO total"}>

@@ -8,11 +8,6 @@ import AlertTitle from "@mui/material/AlertTitle";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogContentText from "@mui/material/DialogContentText";
-import DialogTitle from "@mui/material/DialogTitle";
 import Grid from "@mui/material/Grid";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
@@ -22,9 +17,11 @@ import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useGuardedNavigate, useLeaveGuard } from "@/components/leave-guard";
 import { useDeletePo, useExtractPo, usePo, useSystemStatus } from "@/hooks/use-purchase-orders";
+import { ApiError } from "@/lib/api/client";
 import { friendlyError, isGone } from "@/lib/api/errors";
 import type { FailureKind, PurchaseOrder } from "@/lib/api/types";
-import { formatDateTime } from "@/lib/format";
+import { FailureDialog } from "./failure-dialog";
+import { LeaveDialog } from "./leave-dialog";
 import { PageViewer } from "./page-viewer";
 import { PoEditor } from "./po-editor";
 
@@ -66,34 +63,6 @@ export function PoDetailView({ id }: { id: string }) {
   return <PoDetail po={po.data} />;
 }
 
-/** What went wrong, in words for someone who does not know how the app works. */
-function failureMessage(kind: FailureKind, retryAt: string | null): { title: string; text: string } {
-  switch (kind) {
-    case "QUOTA":
-      return {
-        title: "Daily limit reached",
-        text: `The app has read as many POs as it is allowed to today. Please add this PO again${
-          retryAt ? ` after ${formatDateTime(retryAt)}` : " tomorrow"
-        }.`,
-      };
-    case "UNREADABLE":
-      return {
-        title: "Could not read this PO",
-        text: "The photos could not be read. Please take clearer photos (good light, the whole page in the picture, not blurry) and add the PO again.",
-      };
-    case "SERVICE":
-      return {
-        title: "Something is wrong with the setup",
-        text: "The reading service refused this request. Please tell the person who set up this app. Your photos are still on your phone; add the PO again once it is fixed.",
-      };
-    case "CONNECTION":
-      return {
-        title: "Could not connect",
-        text: "The app could not reach the reading service. Check the internet connection and add the PO again.",
-      };
-  }
-}
-
 function PoDetail({ po }: { po: PurchaseOrder }) {
   const router = useRouter();
   const navigate = useGuardedNavigate();
@@ -123,10 +92,14 @@ function PoDetail({ po }: { po: PurchaseOrder }) {
   const [leaveTo, setLeaveTo] = useState<string | null | undefined>(undefined);
   useLeaveGuard(adding ? failure === null : unsaved, setLeaveTo);
 
+  // Delete, then leave. Already gone (404) counts as done; any other failure is shown by the dialog.
   const discardPo = (to: string | null | undefined) =>
-    remove.mutate(po.id, { onSettled: () => router.replace(to ?? "/") });
-
-  const failureText = failure ? failureMessage(failure, po.nextAttemptAt ?? system.data?.worker.pausedUntil ?? null) : null;
+    remove
+      .mutateAsync(po.id)
+      .catch((err: unknown) => {
+        if (!(err instanceof ApiError && err.status === 404)) throw err;
+      })
+      .then(() => router.replace(to ?? "/"));
 
   return (
     <Stack spacing={2}>
@@ -230,61 +203,32 @@ function PoDetail({ po }: { po: PurchaseOrder }) {
         </Grid>
       </Grid>
 
-      {/* Reading failed: explain, then remove the PO so nothing unfinished stays behind. */}
-      {/* No onClose: Escape and backdrop clicks do nothing, only OK closes it. */}
-      <Dialog open={failureText !== null}>
-        <DialogTitle>{failureText?.title}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>{failureText?.text}</DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button variant="contained" loading={remove.isPending} onClick={() => discardPo("/")}>
-            OK
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <FailureDialog
+        failure={failure}
+        retryAt={po.nextAttemptAt ?? system.data?.worker.pausedUntil ?? null}
+        onOk={() => discardPo("/")}
+      />
 
-      {/* Trying to leave while adding a PO, or with unsaved changes on an approved one. */}
-      <Dialog open={leaveTo !== undefined} onClose={() => setLeaveTo(undefined)}>
-        <DialogTitle>{adding ? "Discard this PO?" : "Discard your changes?"}</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {adding
-              ? po.status === "PROCESSING"
-                ? "The photos are being read right now. Wait a few seconds, then you can discard it."
-                : "This PO is not approved yet. If you leave now, its photos and data are deleted."
-              : "Your changes are not saved. Click Save & approve to keep them."}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button variant="contained" onClick={() => setLeaveTo(undefined)}>
-            {adding ? "Continue with this PO" : "Keep editing"}
-          </Button>
-          <Button
-            color="error"
-            disabled={adding && po.status === "PROCESSING"}
-            loading={remove.isPending}
-            onClick={() => {
-              const to = leaveTo;
-              setLeaveTo(undefined);
-              if (adding) discardPo(to);
-              else {
-                setDirtyAt(null);
-                router.push(to ?? "/");
-              }
-            }}
-          >
-            {adding ? "Discard PO" : "Discard changes"}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <LeaveDialog
+        open={leaveTo !== undefined}
+        adding={adding}
+        processing={po.status === "PROCESSING"}
+        onStay={() => setLeaveTo(undefined)}
+        onLeave={() => {
+          const to = leaveTo;
+          if (adding) return discardPo(to).then(() => setLeaveTo(undefined));
+          setLeaveTo(undefined);
+          setDirtyAt(null);
+          router.push(to ?? "/");
+        }}
+      />
 
       <ConfirmDialog
         open={confirm === "reextract"}
         title="Read the PO again?"
         message="The details will be read again from the photos. Any corrections you made will be replaced."
         confirmLabel="Read again"
-        onConfirm={() => extract.mutate(po.id)}
+        onConfirm={() => extract.mutateAsync(po.id)}
         onClose={() => setConfirm(null)}
       />
       <ConfirmDialog

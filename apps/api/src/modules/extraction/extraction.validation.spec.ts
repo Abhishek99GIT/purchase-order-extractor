@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PoExtraction } from "./extraction.schema.js";
-import { formatAmount, normalizeAmount, parseAmount, validateExtraction } from "./extraction.validation.js";
+import { formatAmount, normalizeAmount, parseAmount } from "@po/shared";
+import { validateExtraction } from "./extraction.validation.js";
 
 const good: PoExtraction = {
   poNumber: "4500098765",

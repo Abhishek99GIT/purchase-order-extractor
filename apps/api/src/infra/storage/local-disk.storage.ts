@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs";
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
-import { FileStorage } from "./file-storage.js";
+import { FileStorage, type StorageFolder } from "./file-storage.js";
 
 export class LocalDiskStorage extends FileStorage {
   private readonly root: string;
@@ -13,7 +13,7 @@ export class LocalDiskStorage extends FileStorage {
     this.root = path.resolve(root);
   }
 
-  async save(folder: "pages" | "originals", data: Buffer, ext: string): Promise<string> {
+  async save(folder: StorageFolder, data: Buffer, ext: string): Promise<string> {
     const safeExt = ext.replace(/[^a-z0-9]/gi, "").toLowerCase() || "bin";
     const id = randomUUID();
     // Two-character shard folder keeps any one directory small.

@@ -5,11 +5,13 @@
 FROM node:24-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 RUN npm ci --workspace @po/web
 
 FROM deps AS build
+COPY packages/shared packages/shared
 COPY apps/web apps/web
 # /api/* is rewritten to the API container. Rewrites are fixed at build time, so this is a build arg.
 ARG API_ORIGIN=http://api:4000

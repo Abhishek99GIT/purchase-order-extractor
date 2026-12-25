@@ -1,0 +1,24 @@
+{
+  "name": "@po/shared",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Code used by both the API and the web app: exact money parsing, request schemas, response types.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
+  }
+}

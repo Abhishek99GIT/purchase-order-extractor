@@ -9,7 +9,10 @@
     "prod": "node scripts/prod.mjs",
     "lint": "eslint",
     "typecheck": "node scripts/next.mjs typegen && tsc --noEmit",
-    "typegen": "node scripts/next.mjs typegen"
+    "typegen": "node scripts/next.mjs typegen",
+    "predev": "npm run build -w @po/shared",
+    "prebuild": "npm run build -w @po/shared",
+    "pretypecheck": "npm run build -w @po/shared"
   },
   "dependencies": {
     "@emotion/cache": "11.14.0",
@@ -18,6 +21,7 @@
     "@mui/icons-material": "9.6.0",
     "@mui/material": "9.6.0",
     "@mui/material-nextjs": "9.6.0",
+    "@po/shared": "1.0.0",
     "@tanstack/react-query": "5.108.9",
     "ag-grid-community": "37.0.0",
     "ag-grid-react": "37.0.0",

@@ -1,11 +1,7 @@
 import type { Prisma } from "../../generated/prisma/client.js";
-import type { ListPosQuery } from "./dto/purchase-order.dto.js";
+import type { ListPosQuery, PoSortKey } from "@po/shared";
 
 export type PoFilters = Pick<ListPosQuery, "q" | "year" | "status" | "flagged">;
-
-/** Columns the list can be sorted by (the web list's column ids). */
-export const PO_SORT_KEYS = ["poNumber", "orderDate", "vendorName", "buyerName", "total", "items", "label"] as const;
-export type PoSortKey = (typeof PO_SORT_KEYS)[number];
 
 /**
  * ORDER BY for the list and the exports. Empty values always go last. Ties keep the newest first,

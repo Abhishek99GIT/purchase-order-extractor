@@ -77,8 +77,6 @@ export const api = {
   updatePo: (id: string, input: UpdatePoInput) => request<PurchaseOrder>(`/pos/${id}`, json("PATCH", input)),
   deletePo: (id: string) => request<void>(`/pos/${id}`, { method: "DELETE" }),
   extractPo: (id: string) => request<PurchaseOrder>(`/pos/${id}/extract`, { method: "POST" }),
-  approvePo: (id: string) => request<PurchaseOrder>(`/pos/${id}/approve`, { method: "POST" }),
-  unapprovePo: (id: string) => request<PurchaseOrder>(`/pos/${id}/unapprove`, { method: "POST" }),
   uploadPage: (poId: string, file: File) => {
     const form = new FormData();
     form.append("files", file);

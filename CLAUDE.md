@@ -6,11 +6,13 @@ Upload phone photos of purchase orders -> Gemini extracts the data -> review/edi
 - `apps/api` (NestJS 12, ESM): MVC with **feature modules** in `src/modules/<feature>/` (`*.controller.ts` HTTP only, `*.service.ts` logic, `*.module.ts`, `dto/` Zod schemas). Infrastructure in `src/infra/` (prisma, storage). Controllers never call Prisma or AI SDKs.
   - `extraction/`: `ExtractionProvider` interface + `GeminiProvider`, prompt, Zod schema, validation (BigInt decimal checks), retry policy, **DB-backed worker** (no pg-boss: `PurchaseOrder.status` is the queue, claimed with `FOR UPDATE SKIP LOCKED`).
   - `purchase-orders/`: CRUD, status machine (`po-status.ts`), shared filters (`po-filters.ts`), duplicate check.
-  - `pages/`: upload (content-sniffed via sharp, sha256 duplicate warning, blur score), reorder, delete, image streaming.
+  - `pages/`: upload (content-sniffed via sharp, sha256 duplicate warning, blur score, 240 px thumbnail saved at upload as `Page.thumbKey`; older pages get one on first request), reorder, delete, image streaming (`?variant=page|original|thumb`).
   - `export/`: CSV (BOM, formula-injection guard) and XLSX (exceljs, real numbers).
   - Images on disk under `UPLOADS_DIR` (`originals/` + processed `pages/`), relative keys in DB.
 - `apps/web` (Next.js 16, App Router, Cache Components on): **MUI 9** components, **AG Grid 37** tables (`components/grid/data-grid.tsx` registers modules + theme), **TanStack Query** for all server state (`lib/api/client.ts` typed client, `lib/api/query-keys.ts`, hooks in `hooks/`). `/api/*` is rewritten to the NestJS API (one origin).
-- Tests next to code as `*.spec.ts` (vitest).
+- `packages/shared` (`@po/shared`): code both apps use. `decimal.ts` (strict `parseAmount`, BigInt millionths), `po.ts` (Zod request schemas, status/sort lists, JSON response types). Compiled to `dist/` (apps import the build; `build`/`dev`/`typecheck`/`test` scripts build it first, ~1 s). The API re-exports the schemas in `dto/purchase-order.dto.ts` (with a compile-time check that the status lists equal the Prisma enums) and `src/api-contract.ts` checks at compile time that its real responses fit the shared response types. Web `lib/api/types.ts` just re-exports it.
+- Tests: unit `*.spec.ts` next to code (vitest; api `vitest.config.ts` = `src/**` only). API integration `apps/api/test/*.int.spec.ts` (`npm run test:int`): real Nest app + real Postgres in a separate `<db>_test` database (refuses other names, created and migrated by `test/global-setup.ts`), AI replaced by `FakeProvider` (`test/harness.ts`). Browser tests `e2e/` (Playwright, `npm run e2e`) against a running app; they seed approved POs labelled `E2E-seed` straight into the DB and delete every `E2E-*` PO afterwards. Locally they use the installed Chrome; tracing is off on Windows (it crashed the runner on exit).
+- CI: `.github/workflows/ci.yml`: typecheck, lint, unit + integration tests (Postgres service), and the browser tests against the Docker app.
 
 ## UI flow (user is not technical)
 - Never show internal statuses in the UI. The list (and default export) shows **APPROVED POs only**; a PO is "being added" until approved.
@@ -44,7 +46,7 @@ TypeScript **5.9.3 everywhere** (TS 7 has no JS API: typescript-eslint breaks; r
 
 ## Commands (repo root)
 - `npm run db:up` start Postgres; `npm run api` build + start API on 127.0.0.1:4000 (worker included); `npm run web` production web (builds if code changed, `apps/web/scripts/prod.mjs`); `npm run web:dev` dev server; UI on http://127.0.0.1:3000
-- `npm test`, `npm run typecheck`, `npm run lint`
+- `npm test` (unit), `npm run test:int` (API + test DB; db must be up), `npm run e2e` (browser; app must be running), `npm run typecheck`, `npm run lint`
 - `npm run import -- <folder>` bulk import (each subfolder = one PO; resumable by folder name = PO label). Needs `npm run build -w @po/api` first.
 - apps/api: `npm run prisma:migrate`, `npm run extract -- <folder>` (CLI test), `npm run synthetic` (fictional test POs into data/samples-synthetic)
 

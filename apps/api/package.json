@@ -5,13 +5,16 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "extract": "node --env-file=../../.env --import tsx scripts/extract-cli.ts",
-    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "build": "npm run build -w @po/shared && prisma generate && tsc -p tsconfig.build.json",
     "start": "node dist/src/main.js",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "prisma:migrate": "prisma migrate dev",
     "prisma:generate": "prisma generate",
     "import": "node dist/scripts/bulk-import.js",
-    "synthetic": "tsx scripts/make-synthetic-pos.ts"
+    "synthetic": "tsx scripts/make-synthetic-pos.ts",
+    "pretypecheck": "npm run build -w @po/shared",
+    "pretest": "npm run build -w @po/shared",
+    "test:int": "npm run build -w @po/shared && vitest run --config vitest.int.config.ts"
   },
   "type": "module",
   "dependencies": {
@@ -20,6 +23,7 @@
     "@nestjs/config": "12.1.1",
     "@nestjs/core": "12.7.3",
     "@nestjs/platform-express": "12.7.3",
+    "@po/shared": "1.0.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "dotenv": "18.0.10",

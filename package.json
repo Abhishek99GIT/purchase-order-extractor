@@ -2,17 +2,21 @@
   "name": "po-extraction",
   "private": true,
   "workspaces": [
+    "packages/*",
     "apps/*"
   ],
   "scripts": {
+    "build:shared": "npm run build -w @po/shared",
     "test": "npm run test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e",
     "db:up": "docker compose --env-file .env up -d db",
     "api": "npm run build -w @po/api && npm run start -w @po/api",
     "web": "npm run prod -w @po/web",
     "web:dev": "npm run dev -w @po/web",
     "import": "npm run import -w @po/api --",
-    "lint": "npm run lint -w @po/web"
+    "lint": "npm run lint -w @po/web",
+    "e2e": "playwright test",
+    "test:int": "npm run test:int -w @po/api"
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,
@@ -20,6 +24,9 @@
     "esbuild@0.28.2": true
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1",
     "typescript": "5.9.3"
   }
 }

@@ -45,18 +45,6 @@ export class PurchaseOrdersController {
     return this.pos.requestExtraction(id);
   }
 
-  @Post(":id/approve")
-  @HttpCode(200)
-  approve(@Param("id", ParseUUIDPipe) id: string) {
-    return this.pos.approve(id);
-  }
-
-  @Post(":id/unapprove")
-  @HttpCode(200)
-  unapprove(@Param("id", ParseUUIDPipe) id: string) {
-    return this.pos.unapprove(id);
-  }
-
   @Delete(":id")
   @HttpCode(204)
   remove(@Param("id", ParseUUIDPipe) id: string) {

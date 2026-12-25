@@ -2,7 +2,8 @@ import { Inject, Injectable } from "@nestjs/common";
 import { FileStorage } from "../../infra/storage/file-storage.js";
 import type { PoExtraction } from "./extraction.schema.js";
 import { EXTRACTION_PROVIDER } from "./extraction.tokens.js";
-import { normalizeAmount, validateExtraction } from "./extraction.validation.js";
+import { normalizeAmount } from "@po/shared";
+import { validateExtraction } from "./extraction.validation.js";
 import type { ExtractionProvider } from "./providers/extraction-provider.interface.js";
 
 export interface ExtractedPoData {
@@ -56,7 +57,7 @@ export function toPoData(x: PoExtraction, model: string): ExtractedPoData {
   return {
     po: {
       poNumber: x.poNumber?.trim() || null,
-      orderDate: check.year !== null && x.orderDate ? new Date(`${x.orderDate}T00:00:00Z`) : null,
+      orderDate: toOrderDate(x.orderDate, check.year),
       year: check.year,
       currency: x.currency?.trim().toUpperCase() || null,
       buyerName: x.buyerName?.trim() || null,
@@ -69,16 +70,26 @@ export function toPoData(x: PoExtraction, model: string): ExtractedPoData {
       rawExtraction: x,
       model,
     },
-    lineItems: x.lineItems.map((li, i) => ({
-      position: i,
-      lineNo: li.lineNo,
-      partNumber: li.partNumber,
-      description: li.description,
-      quantity: normalizeAmount(li.quantity),
-      unit: li.unit,
-      unitPrice: normalizeAmount(li.unitPrice),
-      lineTotal: normalizeAmount(li.lineTotal),
-      flags: check.lineFlags[i] ?? [],
-    })),
+    lineItems: toLineItemRows(x.lineItems, check.lineFlags),
   };
+}
+
+/** The date column value, only when validation accepted the date (it then derived a year). */
+export function toOrderDate(orderDate: string | null, year: number | null): Date | null {
+  return year !== null && orderDate ? new Date(`${orderDate}T00:00:00Z`) : null;
+}
+
+/** Line items as DB rows, in order, with their check flags. Used after extraction and after edits. */
+export function toLineItemRows(items: PoExtraction["lineItems"], lineFlags: string[][]): ExtractedPoData["lineItems"] {
+  return items.map((li, i) => ({
+    position: i,
+    lineNo: li.lineNo,
+    partNumber: li.partNumber,
+    description: li.description,
+    quantity: normalizeAmount(li.quantity),
+    unit: li.unit,
+    unitPrice: normalizeAmount(li.unitPrice),
+    lineTotal: normalizeAmount(li.lineTotal),
+    flags: lineFlags[i] ?? [],
+  }));
 }

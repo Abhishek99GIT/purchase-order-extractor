@@ -1,21 +1,12 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import type { WorkerStatus } from "@po/shared";
 import type { Env } from "../../config/env.js";
 import { FailureKind, PoStatus } from "../../generated/prisma/enums.js";
 import { PrismaService } from "../../infra/prisma/prisma.service.js";
 import { duplicatePoReason } from "../purchase-orders/po-duplicates.js";
 import { ExtractionService } from "./extraction.service.js";
 import { decideRetry } from "./retry-policy.js";
-
-export interface WorkerStatus {
-  enabled: boolean;
-  running: boolean;
-  pausedUntil: string | null;
-  pauseReason: string | null;
-  /** "quota": nothing will be extracted until pausedUntil; "rate": a short wait, then it continues. */
-  pauseKind: "quota" | "rate" | null;
-  currentPoId: string | null;
-}
 
 /**
  * Background extraction worker. The PurchaseOrder.status column is the queue:
