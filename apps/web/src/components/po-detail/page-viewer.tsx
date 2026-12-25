@@ -92,6 +92,7 @@ export function PageViewer({ po }: { po: PurchaseOrder }) {
             />
             <Tooltip title="Open full-size original">
               <IconButton
+                aria-label="Open full-size original"
                 href={pageImageUrl(selected.id, "original")}
                 target="_blank"
                 rel="noopener"
@@ -114,6 +115,8 @@ export function PageViewer({ po }: { po: PurchaseOrder }) {
                   component="button"
                   type="button"
                   onClick={() => setSelectedId(p.id)}
+                  aria-label={`Show page ${i + 1}`}
+                  aria-pressed={p.id === selected.id}
                   sx={{
                     p: 0,
                     border: 2,
@@ -127,14 +130,16 @@ export function PageViewer({ po }: { po: PurchaseOrder }) {
                   {/* eslint-disable-next-line @next/next/no-img-element -- streamed from our API */}
                   <img
                     src={pageImageUrl(p.id, "thumb")}
-                    alt={`Page ${i + 1}`}
+                    alt=""
+                    width={72}
+                    height={96}
                     loading="lazy"
-                    style={{ width: 72, height: 96, objectFit: "cover", display: "block" }}
+                    style={{ objectFit: "cover", display: "block" }}
                   />
                 </Box>
                 <Stack direction="row" sx={{ alignItems: "center", justifyContent: "center" }}>
                   {editable && (
-                    <IconButton size="small" disabled={i === 0 || reorder.isPending} onClick={() => move(i, -1)} aria-label="move left">
+                    <IconButton size="small" disabled={i === 0 || reorder.isPending} onClick={() => move(i, -1)} aria-label={`Move page ${i + 1} left`}>
                       <ChevronLeftIcon fontSize="small" />
                     </IconButton>
                   )}
@@ -144,7 +149,7 @@ export function PageViewer({ po }: { po: PurchaseOrder }) {
                       size="small"
                       disabled={i === po.pages.length - 1 || reorder.isPending}
                       onClick={() => move(i, 1)}
-                      aria-label="move right"
+                      aria-label={`Move page ${i + 1} right`}
                     >
                       <ChevronRightIcon fontSize="small" />
                     </IconButton>
@@ -154,7 +159,7 @@ export function PageViewer({ po }: { po: PurchaseOrder }) {
                   <IconButton
                     size="small"
                     color="error"
-                    aria-label="delete page"
+                    aria-label={`Delete page ${i + 1}`}
                     disabled={remove.isPending}
                     onClick={() => setDeleting({ id: p.id, label: `page ${i + 1}` })}
                   >
@@ -166,7 +171,7 @@ export function PageViewer({ po }: { po: PurchaseOrder }) {
           </Stack>
         </>
       ) : (
-        !editable && <Typography color="text.secondary">No pages.</Typography>
+        !editable && <Typography color="text.secondary">This purchase order has no photos.</Typography>
       )}
       <ConfirmDialog
         open={deleting !== null}

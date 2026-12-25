@@ -2,3 +2,8 @@ html,
 body {
   height: 100%;
 }
+
+/* Digits line up in number columns. */
+.ag-right-aligned-cell {
+  font-variant-numeric: tabular-nums;
+}

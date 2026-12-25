@@ -5,6 +5,8 @@ import SearchIcon from "@mui/icons-material/Search";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
+import Divider from "@mui/material/Divider";
 import FormControl from "@mui/material/FormControl";
 import InputAdornment from "@mui/material/InputAdornment";
 import InputLabel from "@mui/material/InputLabel";
@@ -16,6 +18,8 @@ import Select from "@mui/material/Select";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
+import { useTheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import type { ColDef, ICellRendererParams, SortChangedEvent } from "ag-grid-community";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -33,6 +37,9 @@ export function PoListView() {
   const list = usePoList(filters);
   const years = usePoYears();
   const prefetch = usePrefetchPo();
+  // Phones get a simple list of cards: a wide table does not fit a narrow screen.
+  const theme = useTheme();
+  const narrow = useMediaQuery(theme.breakpoints.down("md"));
 
   // Search box: type freely, push to the URL after a short pause.
   const [search, setSearch] = useState(filters.q ?? "");
@@ -125,7 +132,9 @@ export function PoListView() {
             placeholder="PO number, product, vendor…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            sx={{ minWidth: 300, flexGrow: 1 }}
+            aria-label="Search purchase orders"
+            type="search"
+            sx={{ minWidth: { xs: "100%", sm: 300 }, flexGrow: 1 }}
             slotProps={{
               input: {
                 startAdornment: (
@@ -185,20 +194,22 @@ export function PoListView() {
                 : "Click New PO at the top to add one. It appears here once you approve it."}
             </Typography>
           </Stack>
+        ) : narrow ? (
+          <PoCardList items={list.data?.items} onOpen={(id) => router.push(`/pos/${id}`)} onPrefetch={prefetch} />
         ) : (
-          <Box sx={{ height: "calc(100vh - 330px)", minHeight: 360 }}>
-            <DataGrid<PurchaseOrderListItem>
-              rowData={list.data?.items}
-              columnDefs={columns}
-              getRowId={(p) => p.data.id}
-              rowHeight={56}
-              loading={list.isPending}
-              onRowClicked={(e) => e.data && router.push(`/pos/${e.data.id}`)}
-              onCellMouseOver={(e) => e.data && prefetch(e.data.id)}
-              onSortChanged={onSortChanged}
-              rowStyle={{ cursor: "pointer" }}
-            />
-          </Box>
+          // Grows with its rows (at most one page of 50), so the page scrolls, not a box inside it.
+          <DataGrid<PurchaseOrderListItem>
+            rowData={list.data?.items}
+            columnDefs={columns}
+            getRowId={(p) => p.data.id}
+            rowHeight={56}
+            domLayout="autoHeight"
+            loading={list.isPending}
+            onRowClicked={(e) => e.data && router.push(`/pos/${e.data.id}`)}
+            onCellMouseOver={(e) => e.data && prefetch(e.data.id)}
+            onSortChanged={onSortChanged}
+            rowStyle={{ cursor: "pointer" }}
+          />
         )}
       </Paper>
 
@@ -206,8 +217,85 @@ export function PoListView() {
         <Typography variant="body2" color="text.secondary">
           {total} purchase order{total === 1 ? "" : "s"}
         </Typography>
-        <Pagination count={pageCount} page={filters.page} onChange={(_e, page) => setFilters({ page })} />
+        <Pagination
+          count={pageCount}
+          page={filters.page}
+          size={narrow ? "small" : "medium"}
+          onChange={(_e, page) => {
+            setFilters({ page });
+            window.scrollTo({ top: 0 });
+          }}
+        />
       </Stack>
     </Stack>
+  );
+}
+
+/** Phone layout: one tappable card per PO with the facts needed to recognise it. */
+function PoCardList({
+  items,
+  onOpen,
+  onPrefetch,
+}: {
+  items: PurchaseOrderListItem[] | undefined;
+  onOpen: (id: string) => void;
+  onPrefetch: (id: string) => void;
+}) {
+  if (!items) {
+    return (
+      <Typography color="text.secondary" sx={{ p: 3, textAlign: "center" }}>
+        Loading purchase orders…
+      </Typography>
+    );
+  }
+  return (
+    <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
+      {items.map((po, i) => {
+        const total = po.headerAmount ?? po.subTotal;
+        return (
+          <li key={po.id}>
+            {i > 0 && <Divider />}
+            <ButtonBase
+              onClick={() => onOpen(po.id)}
+              onFocus={() => onPrefetch(po.id)}
+              onPointerDown={() => onPrefetch(po.id)}
+              sx={{ width: "100%", p: 1.5, gap: 1.5, justifyContent: "flex-start", textAlign: "left", alignItems: "flex-start" }}
+            >
+              {po.pages[0] ? (
+                // eslint-disable-next-line @next/next/no-img-element -- streamed from our API, not optimisable
+                <img
+                  src={pageImageUrl(po.pages[0].id, "thumb")}
+                  alt=""
+                  width={44}
+                  height={58}
+                  loading="lazy"
+                  style={{ objectFit: "cover", borderRadius: 4, flexShrink: 0 }}
+                />
+              ) : (
+                <Box sx={{ width: 44, height: 58, borderRadius: 1, bgcolor: "grey.200", flexShrink: 0 }} />
+              )}
+              <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between", alignItems: "baseline" }}>
+                  <Typography sx={{ fontWeight: 600 }} noWrap>
+                    {po.poNumber ? `PO ${po.poNumber}` : "No PO number"}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
+                    {formatDate(po.orderDate)}
+                  </Typography>
+                </Stack>
+                <Typography variant="body2" color="text.secondary" noWrap>
+                  {po.vendorName ?? "Vendor not read"}
+                  {po.label ? ` · ${po.label}` : ""}
+                </Typography>
+                <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums", mt: 0.25 }}>
+                  {total ? formatAmount(total, po.currency) : "No total"} · {po._count.lineItems} item
+                  {po._count.lineItems === 1 ? "" : "s"}
+                </Typography>
+              </Box>
+            </ButtonBase>
+          </li>
+        );
+      })}
+    </Box>
   );
 }

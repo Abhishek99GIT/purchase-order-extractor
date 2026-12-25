@@ -37,7 +37,7 @@ export function NewPoView() {
             helperText="Your own note to find it later, e.g. the file or folder name"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
-            autoFocus
+            autoComplete="off"
           />
           {create.isError && <Alert severity="error">{friendlyError(create.error)}</Alert>}
           <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
