@@ -284,12 +284,15 @@ function PoCardList({
                   </Typography>
                 </Stack>
                 <Typography variant="body2" color="text.secondary" noWrap>
-                  {po.vendorName ?? "Vendor not read"}
-                  {po.label ? ` · ${po.label}` : ""}
+                  Vendor: {po.vendorName ?? "—"}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" noWrap>
+                  Buyer: {po.buyerName ?? "—"}
                 </Typography>
                 <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums", mt: 0.25 }}>
                   {total ? formatAmount(total, po.currency) : "No total"} · {po._count.lineItems} item
                   {po._count.lineItems === 1 ? "" : "s"}
+                  {po.label ? ` · ${po.label}` : ""}
                 </Typography>
               </Box>
             </ButtonBase>
